@@ -1,15 +1,21 @@
 import { z } from "zod";
 import yauzl from "yauzl";
 import * as fs from "fs";
+import * as nodePath from "node:path";
+import { spawn } from "node:child_process";
 import { parse as parseCookie } from "cookie";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { TRPCError } from "@trpc/server";
 import { publicProcedure, protectedProcedure, adminProcedure, router } from "./_core/trpc";
+import { ENV } from "./_core/env";
 import { scanLocalLibrary, scanMultipleLibraries, isPathAccessible } from "./localScanner";
+import { localFileUrl } from "./localFileProxy";
+import { requireModelFolder } from "./modelFolder";
 import { autoTagAllModels, getAutoTagProgress, getAutoTagLogPath, stopAutoTag } from "./autoTagger";
 import { pickThumbnailsForAllModels, getThumbnailPickProgress, pickThumbnailForModel } from "./thumbnailPicker";
+import { installDemoLibrary } from "./demoLibrary";
 import * as db from "./db";
 
 async function getLibraryPaths(): Promise<{ path: string; scanDepth: number }[]> {
@@ -159,8 +165,29 @@ export const appRouter = router({
     libraryPaths: adminProcedure.query(async () => {
       return db.getLibraryPaths();
     }),
+    loadDemo: adminProcedure.mutation(async () => {
+      const [configuredPaths, legacyPath] = await Promise.all([
+        db.getLibraryPaths(),
+        db.getSetting("library_path"),
+      ]);
+      if (configuredPaths.length > 0 || legacyPath) {
+        throw new TRPCError({ code: "CONFLICT", message: "The demo can only be loaded before adding a library." });
+      }
+      const appRoot = process.env.PORTABLE_ROOT ?? process.cwd();
+      const sourceDirectory = ENV.isProduction
+        ? nodePath.join(appRoot, "dist", "public", "demo-library")
+        : nodePath.join(appRoot, "client", "public", "demo-library");
+      const demoPath = await installDemoLibrary(sourceDirectory, ENV.dataDir);
+      try {
+        await db.addLibraryPath({ path: demoPath, label: "Demo Models", scanDepth: 2 });
+      } catch (error) {
+        await fs.promises.rm(demoPath, { recursive: true, force: true });
+        throw error;
+      }
+      return { success: true };
+    }),
     addLibraryPath: adminProcedure
-      .input(z.object({ path: z.string().min(1), label: z.string().min(1), scanDepth: z.number().int().min(2).max(3).default(2) }))
+      .input(z.object({ path: z.string().min(1), label: z.string().min(1), scanDepth: z.union([z.literal(0), z.literal(2), z.literal(3)]).default(2) }))
       .mutation(async ({ input }) => {
         const { existsSync, statSync } = await import("fs");
         if (!existsSync(input.path)) throw new TRPCError({ code: "BAD_REQUEST", message: "Path does not exist" });
@@ -181,7 +208,7 @@ export const appRouter = router({
         return { success: true };
       }),
     updateLibraryPathDepth: adminProcedure
-      .input(z.object({ id: z.number(), scanDepth: z.number().int().min(2).max(3) }))
+      .input(z.object({ id: z.number(), scanDepth: z.union([z.literal(0), z.literal(2), z.literal(3)]) }))
       .mutation(async ({ input }) => {
         await db.updateLibraryPathDepth(input.id, input.scanDepth);
         return { success: true };
@@ -287,20 +314,20 @@ export const appRouter = router({
               const images = model.images.map((f) => ({
                 fileId: f.relativePath,
                 name: f.name,
-                thumbnailLink: `/local-files/${f.relativePath}`,
-                webContentLink: `/local-files/${f.relativePath}`,
+                thumbnailLink: localFileUrl(f.relativePath),
+                webContentLink: localFileUrl(f.relativePath),
                 mimeType: f.mimeType,
-                absPath: modelRootPath ? require("path").join(modelRootPath, f.relativePath) : "",
+                absPath: modelRootPath ? nodePath.join(modelRootPath, f.relativePath) : "",
               }));
               const modelFiles = model.files.filter((f) => !f.isImage).map((f) => ({
                 fileId: f.relativePath,
                 name: f.name,
                 size: String(f.size),
                 mimeType: f.mimeType,
-                webContentLink: `/local-files/${f.relativePath}`,
-                absPath: modelRootPath ? require("path").join(modelRootPath, f.relativePath) : "",
+                webContentLink: localFileUrl(f.relativePath),
+                absPath: modelRootPath ? nodePath.join(modelRootPath, f.relativePath) : "",
               }));
-              const thumbnailUrl = model.thumbnailPath ? `/local-files/${model.thumbnailPath}` : "";
+              const thumbnailUrl = model.thumbnailPath ? localFileUrl(model.thumbnailPath) : "";
               await db.upsertModel({
                 driveId: model.localId,
                 name: model.name,
@@ -316,19 +343,26 @@ export const appRouter = router({
             }
           }
 
-          // Hard delete stale entries
-          const deletedModels = await db.deleteModelsNotIn(allLocalIds);
-          const deletedCats = await db.deleteCategoriesNotIn(allCatLocalIds);
-          if (deletedModels > 0 || deletedCats > 0) {
-            console.log(`[Scan] Removed ${deletedModels} stale model(s) and ${deletedCats} stale category(ies)`);
+          // Indexed scans can be intentionally partial; never purge records based on them.
+          if (!libraryPaths.some(root => root.scanDepth === 0)) {
+            const deletedModels = await db.deleteModelsNotIn(allLocalIds);
+            const deletedCats = await db.deleteCategoriesNotIn(allCatLocalIds);
+            if (deletedModels > 0 || deletedCats > 0) {
+              console.log(`[Scan] Removed ${deletedModels} stale model(s) and ${deletedCats} stale category(ies)`);
+            }
+          } else {
+            console.log("[Scan] Indexed scan: existing records were not automatically deleted.");
           }
 
           const totalModels = scannedCategories.reduce((sum, c) => sum + c.models.length, 0);
           if (logId) await db.updateScanLog(logId, { status: "completed", modelsFound: totalModels, categoriesFound: scannedCategories.length, completedAt: new Date() });
 
-          autoTagAllModels().catch((err) => console.warn("[AutoTagger] Post-scan tagging failed:", err));
-          pickThumbnailsForAllModels().catch((err) => console.warn("[ThumbnailPicker] Post-scan pick failed:", err));
+          if (!libraryPaths.some(root => root.scanDepth === 0)) {
+            autoTagAllModels().catch((err) => console.warn("[AutoTagger] Post-scan tagging failed:", err));
+            pickThumbnailsForAllModels().catch((err) => console.warn("[ThumbnailPicker] Post-scan pick failed:", err));
+          }
         } catch (err: any) {
+          console.error("[Scan] Failed:", err);
           if (logId) await db.updateScanLog(logId, { status: "failed", errorMessage: err?.message || "Unknown error", completedAt: new Date() });
         } finally {
           scanInProgress = false;
@@ -385,12 +419,12 @@ export const appRouter = router({
         // model.path stores the clean relative path (e.g. "Beasts and Minis/Dragon").
         // model.driveId is the prefixed localId (e.g. "__root__::Beasts and Minis/Dragon")
         // and must NOT be used here — joining rootPath + driveId produces a broken path.
-        const nodePath = require("path");
         const rootPath = model.rootPath || "";
         const localFolderPath = rootPath && model.path
           ? nodePath.join(rootPath, model.path)
           : model.path || "";
-        return { ...model, tags: modelTags, localFolderPath };
+        const recognition = await db.getRecognitionInfo(input.id);
+        return { ...model, tags: modelTags, localFolderPath, recognition };
       }),
     updateMeta: protectedProcedure
       .input(z.object({
@@ -448,49 +482,46 @@ export const appRouter = router({
         pngBase64: z.string(),
       }))
       .mutation(async ({ input }) => {
-        const nodePath = require("path") as typeof import("path");
         const model = await db.getModelById(input.modelId);
         if (!model) throw new TRPCError({ code: "NOT_FOUND", message: "Model not found" });
 
-        // Determine the folder to save into (rootPath is the model's folder)
-        const folderPath = (model as any).rootPath as string | null;
-        if (!folderPath) throw new TRPCError({ code: "BAD_REQUEST", message: "Model has no folder path" });
+        const libraryRoot = model.rootPath;
+        if (!libraryRoot) throw new TRPCError({ code: "BAD_REQUEST", message: "Model has no library root" });
+        const folderPath = requireModelFolder(libraryRoot, model.path);
+        const dbConn = await db.getDb();
+        if (!dbConn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
 
         // Write the PNG file
         const fileName = `thumbnail_generated_${Date.now()}.png`;
         const absPath = nodePath.join(folderPath, fileName);
         const buf = Buffer.from(input.pngBase64, "base64");
-        fs.writeFileSync(absPath, buf);
+        fs.writeFileSync(absPath, buf, { flag: "wx" });
 
         // Register it in the model's images array
-        const imgs: any[] = JSON.parse((model.images as any) ?? "[]");
-        const relativePath = nodePath.relative(folderPath, absPath).replace(/\\/g, "/");
-        const fileId = `generated_thumb_${Date.now()}`;
+        const imgs = [...(model.images ?? [])];
+        const relativePath = nodePath.relative(libraryRoot, absPath).replace(/\\/g, "/");
+        const fileId = relativePath;
+        const imageUrl = localFileUrl(relativePath);
         imgs.unshift({
           fileId,
           name: fileName,
           absPath,
-          relativePath,
-          thumbnailLink: `/local-files/${relativePath}`,
-          webContentLink: `/local-files/${relativePath}`,
+          thumbnailLink: imageUrl,
+          webContentLink: imageUrl,
           mimeType: "image/png",
         });
-        const { getDb } = await import("./db");
         const { models } = await import("../drizzle/schema");
         const { eq } = await import("drizzle-orm");
-        const dbConn = await getDb();
-        if (dbConn) {
-          await dbConn.update(models)
-            .set({ images: JSON.stringify(imgs) as any, imageCount: imgs.length })
-            .where(eq(models.id, input.modelId));
-        }
+        await dbConn.update(models)
+          .set({ images: imgs, imageCount: imgs.length })
+          .where(eq(models.id, input.modelId));
 
         // Also set as hero image so it shows on the library card immediately
-        await db.updateModelHeroImage(input.modelId, `/local-files/${relativePath}`, "manual");
+        await db.updateModelHeroImage(input.modelId, imageUrl, "manual");
 
         return {
           success: true,
-          imageUrl: `/local-files/${relativePath}`,
+          imageUrl,
           fileName,
         };
       }),
@@ -525,6 +556,9 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const model = await db.getModelById(input.id);
         if (!model) throw new TRPCError({ code: "NOT_FOUND", message: "Model not found" });
+        if (model.driveId?.includes("::indexed::")) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Refresh the full library to update indexed kits." });
+        }
 
         const libraryPath = await getLibraryPath();
         if (!libraryPath) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Library path not configured" });
@@ -532,13 +566,12 @@ export const appRouter = router({
                 // model.path stores the clean relative path (e.g. "Beasts and Minis/Dragon").
         // model.driveId is the prefixed localId and must NOT be used for filesystem operations.
         const modelRelPath = model.path || "";
-        const modelFolderPath = require("path").join(libraryPath, modelRelPath);
-        const { existsSync } = require("fs");
-        if (!existsSync(modelFolderPath)) {
+        const modelFolderPath = nodePath.join(libraryPath, modelRelPath);
+        if (!fs.existsSync(modelFolderPath)) {
           throw new TRPCError({ code: "NOT_FOUND", message: `Model folder not found at: ${modelFolderPath}` });
         }
         // Re-detect parent collection by checking the folder's parent directory name
-        const parentFolderName = require("path").dirname(modelRelPath); // e.g. "Beasts and Minis"
+        const parentFolderName = nodePath.dirname(modelRelPath); // e.g. "Beasts and Minis"
         const allCategories = await db.getAllCategories();
         const matchedCategory = allCategories.find((c) => c.name === parentFolderName || c.driveId === parentFolderName);
         let newCategoryId: number | null = model.categoryId ?? null;
@@ -553,7 +586,7 @@ export const appRouter = router({
         // Re-scan the model folder for files
         const { scanLocalLibrary: _scan } = await import("./localScanner");
         // We only need to scan this one folder — use the parent collection as the root
-        const collectionPath = require("path").join(libraryPath, parentFolderName);
+        const collectionPath = nodePath.join(libraryPath, parentFolderName);
         const scanned = await _scan(collectionPath);
         const scannedModel = scanned.flatMap((c) => c.models).find((m) => m.name === model.name);
 
@@ -564,7 +597,7 @@ export const appRouter = router({
           thumbnailLink: `/local-files/${f.relativePath}`,
           webContentLink: `/local-files/${f.relativePath}`,
           mimeType: f.mimeType,
-          absPath: rescanModelRoot ? require("path").join(rescanModelRoot, f.relativePath) : "",
+          absPath: rescanModelRoot ? nodePath.join(rescanModelRoot, f.relativePath) : "",
         }));
         const modelFiles = (scannedModel?.files ?? []).filter((f) => !f.isImage).map((f) => ({
           fileId: f.relativePath,
@@ -572,7 +605,7 @@ export const appRouter = router({
           size: String(f.size),
           mimeType: f.mimeType,
           webContentLink: `/local-files/${f.relativePath}`,
-          absPath: rescanModelRoot ? require("path").join(rescanModelRoot, f.relativePath) : "",
+          absPath: rescanModelRoot ? nodePath.join(rescanModelRoot, f.relativePath) : "",
         }));
         const thumbnailUrl = scannedModel?.thumbnailPath
           ? `/local-files/${scannedModel.thumbnailPath}`
@@ -645,7 +678,6 @@ export const appRouter = router({
     openFolder: protectedProcedure
       .input(z.object({ folderPath: z.string() }))
       .mutation(async ({ input }) => {
-        const { spawn } = require("child_process");
         const { folderPath } = input;
         if (!folderPath) throw new TRPCError({ code: "BAD_REQUEST", message: "No folder path provided" });
         const platform = process.platform;
@@ -662,7 +694,6 @@ export const appRouter = router({
     openFile: protectedProcedure
       .input(z.object({ filePath: z.string() }))
       .mutation(async ({ input }) => {
-        const { spawn } = require("child_process");
         const { filePath } = input;
         if (!filePath) throw new TRPCError({ code: "BAD_REQUEST", message: "No file path provided" });
         const platform = process.platform;

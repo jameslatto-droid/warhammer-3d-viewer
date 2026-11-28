@@ -1,0 +1,9 @@
+{
+  "name": "warhammer-workbench-portable-runtime",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "archiver": "8.0.0",
+    "better-sqlite3": "12.11.1"
+  }
+}

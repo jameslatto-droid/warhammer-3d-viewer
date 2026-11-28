@@ -1,48 +1,19 @@
-# Build & Packaging Tools
+# Packaging tools
 
-These scripts produce the distributable ZIP files for each platform.
-They are intended to be run from the Linux/macOS sandbox after a full build.
-
-## Prerequisites
-
-1. Run `pnpm run build` in the project root to produce a fresh `dist/` folder.
-2. Extract the previous release ZIP for each platform into the staging areas
-   below (the scripts reuse the bundled runtimes and launcher executables
-   from the previous release rather than rebuilding them from scratch).
-
-### Windows staging area
-
-Extract `My3DLibrary-Windows-vX.X-Beta.zip` into `/tmp/win-extras/` so that
-the following paths exist:
+Build and validate in an isolated checkout. Install the pinned Windows runtime
+dependencies with `npm ci --omit=dev` under Node 22 in a separate copy of
+`tools/portable-deps`. Build the launcher from `portable-assets/windows/Launcher.cs`
+using the Windows .NET Framework C# compiler, targeting a Windows application
+and referencing `System.Windows.Forms.dll`. Supply a verified Windows Node
+runtime directory and that launcher executable. Review and update
+`THIRD-PARTY-NOTICES.txt` whenever dependencies change:
 
 ```
-/tmp/win-extras/My3DLibrary-Portable/runtime/node.exe
-/tmp/win-extras/My3DLibrary-Portable/node_modules/   (server-side deps)
-/tmp/win-extras/My3DLibrary-Portable/kenny-logo.ico
-/tmp/win-extras/My3DLibrary-Portable/Stop.bat
-/tmp/win-extras/My3DLibrary-Portable/Download-AI-Model.bat
-/tmp/win-extras/My3DLibrary.exe                       (NSIS launcher)
+node tools/package-win.mjs <built-dist> <node-runtime-dir> <runtime-node_modules> <launcher.exe> <output.zip>
 ```
 
-### macOS staging area
-
-Extract `My3DLibrary-Mac-vX.X-Beta.zip` into `/tmp/mac-extras/` so that
-the following paths exist:
-
-```
-/tmp/mac-extras/My3DLibrary-Portable/runtime-x64/node
-/tmp/mac-extras/My3DLibrary-Portable/runtime-arm64/node
-/tmp/mac-extras/My3DLibrary-Portable/node_modules/
-/tmp/mac-extras/My3DLibrary-Portable/My3DLibrary.app/
-```
-
-## Running the scripts
-
-```bash
-# From the repo root (after pnpm run build):
-node tools/package-win.mjs   # → ~/My3DLibrary-Windows-vX.X-Beta.zip
-node tools/package-mac.mjs   # → ~/My3DLibrary-Mac-vX.X-Beta.zip
-```
-
-Update the `OUT` constant near the top of each script to change the output
-filename for a new version number.
+The packager refuses to overwrite an existing ZIP, rejects links and sensitive
+file types, and includes only the explicitly selected build, runtime,
+dependencies and portable files. Inspect and test the resulting extracted ZIP;
+do not use an existing installation or personal data as a packaging input.
+macOS packaging is not validated for Warhammer Workbench.

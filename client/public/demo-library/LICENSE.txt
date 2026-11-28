@@ -1,0 +1,7 @@
+CC0 1.0 Universal
+
+The demo meshes and accompanying documentation in this directory are dedicated
+to the public domain. To the extent possible under law, the authors waive all
+copyright and related or neighboring rights to these materials under the
+Creative Commons CC0 1.0 Universal Public Domain Dedication:
+https://creativecommons.org/publicdomain/zero/1.0/

@@ -75,6 +75,25 @@ export const models = sqliteTable("models", {
 export type Model = typeof models.$inferSelect;
 export type InsertModel = typeof models.$inferInsert;
 
+export const recognitionInfo = sqliteTable("recognition_info", {
+  modelId: integer("modelId").primaryKey(),
+  searchText: text("searchText").notNull(),
+  details: text("details", { mode: "json" }).$type<{
+    candidate: string;
+    faction: string;
+    family: string;
+    relationship: string;
+    evidence: string;
+    status: string;
+    aliases: string[];
+  }>().notNull(),
+});
+
+export const duplicateAliases = sqliteTable("duplicate_aliases", {
+  modelId: integer("modelId").primaryKey(),
+  representativeId: integer("representativeId").notNull(),
+});
+
 // ─── Tags ─────────────────────────────────────────────────────────────────────
 export const tags = sqliteTable("tags", {
   id: integer("id").primaryKey({ autoIncrement: true }),

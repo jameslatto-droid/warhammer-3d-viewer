@@ -14,152 +14,44 @@
  */
 
 import * as THREE from "three";
-
-// ---------------------------------------------------------------------------
-// Re-export the same parsers used in STLViewer so we don't duplicate them.
-// ---------------------------------------------------------------------------
-function parseSTL(buffer: ArrayBuffer): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
-  const view = new DataView(buffer);
-  const numTriangles = view.getUint32(80, true);
-  const expectedSize = 84 + numTriangles * 50;
-
-  if (buffer.byteLength === expectedSize && numTriangles > 0) {
-    const positions: number[] = [];
-    const normals: number[] = [];
-    let offset = 84;
-    for (let i = 0; i < numTriangles; i++) {
-      const nx = view.getFloat32(offset, true);
-      const ny = view.getFloat32(offset + 4, true);
-      const nz = view.getFloat32(offset + 8, true);
-      offset += 12;
-      for (let v = 0; v < 3; v++) {
-        positions.push(
-          view.getFloat32(offset, true),
-          view.getFloat32(offset + 4, true),
-          view.getFloat32(offset + 8, true)
-        );
-        normals.push(nx, ny, nz);
-        offset += 12;
-      }
-      offset += 2;
-    }
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-    return geometry;
-  }
-
-  const text = new TextDecoder().decode(buffer);
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const normalRe = /facet normal\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)/g;
-  const vertexRe = /vertex\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)/g;
-  let nm: RegExpExecArray | null;
-  let vm: RegExpExecArray | null;
-  while ((nm = normalRe.exec(text)) !== null) {
-    const nx = parseFloat(nm[1]);
-    const ny = parseFloat(nm[2]);
-    const nz = parseFloat(nm[3]);
-    for (let v = 0; v < 3; v++) {
-      vm = vertexRe.exec(text);
-      if (!vm) break;
-      positions.push(parseFloat(vm[1]), parseFloat(vm[2]), parseFloat(vm[3]));
-      normals.push(nx, ny, nz);
-    }
-  }
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  return geometry;
-}
-
-async function parse3MF(buffer: ArrayBuffer): Promise<THREE.BufferGeometry> {
-  const { unzipSync } = await import("fflate");
-  const uint8 = new Uint8Array(buffer);
-  const files = unzipSync(uint8);
-
-  let modelXml: string | null = null;
-  for (const name of Object.keys(files)) {
-    if (name.toLowerCase().endsWith(".model")) {
-      modelXml = new TextDecoder().decode(files[name]);
-      break;
-    }
-  }
-  if (!modelXml) throw new Error("No .model file found inside 3MF archive");
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(modelXml, "text/xml");
-  const positions: number[] = [];
-  const indices: number[] = [];
-
-  for (const obj of Array.from(doc.querySelectorAll("object"))) {
-    const vertexEls = obj.querySelectorAll("vertex");
-    const triEls = obj.querySelectorAll("triangle");
-    if (vertexEls.length === 0 || triEls.length === 0) continue;
-    const baseIndex = positions.length / 3;
-    for (const v of Array.from(vertexEls)) {
-      positions.push(
-        parseFloat(v.getAttribute("x") || "0"),
-        parseFloat(v.getAttribute("y") || "0"),
-        parseFloat(v.getAttribute("z") || "0")
-      );
-    }
-    for (const t of Array.from(triEls)) {
-      indices.push(
-        baseIndex + parseInt(t.getAttribute("v1") || "0", 10),
-        baseIndex + parseInt(t.getAttribute("v2") || "0", 10),
-        baseIndex + parseInt(t.getAttribute("v3") || "0", 10)
-      );
-    }
-  }
-
-  if (positions.length === 0) throw new Error("No geometry found in 3MF model");
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
+import { centerAndScaleModel, disposeModel, loadModelObject } from "@/lib/modelGeometry";
 
 // ---------------------------------------------------------------------------
 // Build a reusable Three.js scene with the geometry
 // ---------------------------------------------------------------------------
-function buildScene(geometry: THREE.BufferGeometry) {
+function buildScene(model: THREE.Object3D) {
+  // Transparent background and neutral grey material so the gallery can tint thumbnails to the active theme.
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#1a1a1a");
+  scene.background = null;
 
-  const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.9);
   scene.add(ambient);
   const dir1 = new THREE.DirectionalLight(0xffffff, 1.3);
   dir1.position.set(1, 2, 3);
   scene.add(dir1);
-  const dir2 = new THREE.DirectionalLight(0x8899ff, 0.45);
+  const dir2 = new THREE.DirectionalLight(0xffffff, 0.45);
   dir2.position.set(-2, -1, -1);
   scene.add(dir2);
   const dir3 = new THREE.DirectionalLight(0xffffff, 0.3);
   dir3.position.set(0, -3, 0);
   scene.add(dir3);
 
-  // Centre and normalise geometry
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox!;
-  const center = new THREE.Vector3();
-  box.getCenter(center);
-  geometry.translate(-center.x, -center.y, -center.z);
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  const maxDim = Math.max(size.x, size.y, size.z);
-  const scale = 3 / maxDim;
-
   const mat = new THREE.MeshPhongMaterial({
-    color: 0xe8a020,
+    color: 0xffffff,
     specular: 0x555555,
     shininess: 35,
+    side: THREE.DoubleSide,
   });
-  const mesh = new THREE.Mesh(geometry, mat);
-  mesh.scale.setScalar(scale);
-  scene.add(mesh);
+  model.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const previousMaterials = Array.isArray(child.material) ? child.material : [child.material];
+    previousMaterials.forEach(previous => previous.dispose());
+    child.material = mat;
+  });
+  centerAndScaleModel(model);
+  scene.add(model);
 
-  return { scene, mesh };
+  return { scene, model };
 }
 
 // ---------------------------------------------------------------------------
@@ -169,27 +61,12 @@ function buildScene(geometry: THREE.BufferGeometry) {
 function countVisiblePixels(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): number {
   renderer.render(scene, camera);
   const canvas = renderer.domElement;
-  const ctx = canvas.getContext("2d") ?? (canvas as any).__ctx2d;
-  if (!ctx) {
-    // Read pixels via WebGL directly
-    const gl = renderer.getContext();
-    const w = canvas.width;
-    const h = canvas.height;
-    const pixels = new Uint8Array(w * h * 4);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    // Background is #1a1a1a = (26, 26, 26)
-    let count = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (Math.abs(pixels[i] - 26) > 15 || Math.abs(pixels[i + 1] - 26) > 15 || Math.abs(pixels[i + 2] - 26) > 15) {
-        count++;
-      }
-    }
-    return count;
-  }
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const gl = renderer.getContext();
+  const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
   let count = 0;
-  for (let i = 0; i < imageData.data.length; i += 4) {
-    if (Math.abs(imageData.data[i] - 26) > 15) count++;
+  for (let i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] > 0) count++;
   }
   return count;
 }
@@ -238,7 +115,7 @@ export async function generateThumbnail(opts: ThumbnailOptions): Promise<Blob> {
 
   onProgress?.(0.2);
 
-  const geometry = fileType === "3mf" ? await parse3MF(buffer) : parseSTL(buffer);
+  const model = loadModelObject(buffer, fileType);
 
   onProgress?.(0.35);
 
@@ -248,11 +125,12 @@ export async function generateThumbnail(opts: ThumbnailOptions): Promise<Blob> {
   offscreen.width = SAMPLE_SIZE;
   offscreen.height = SAMPLE_SIZE;
 
-  const renderer = new THREE.WebGLRenderer({ canvas: offscreen, antialias: false, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ canvas: offscreen, antialias: false, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(SAMPLE_SIZE, SAMPLE_SIZE);
   renderer.setPixelRatio(1);
+  renderer.setClearColor(0x000000, 0);
 
-  const { scene } = buildScene(geometry);
+  const { scene } = buildScene(model);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 10000);
 
@@ -294,9 +172,10 @@ export async function generateThumbnail(opts: ThumbnailOptions): Promise<Blob> {
   finalCanvas.width = size;
   finalCanvas.height = size;
 
-  const finalRenderer = new THREE.WebGLRenderer({ canvas: finalCanvas, antialias: true, preserveDrawingBuffer: true });
+  const finalRenderer = new THREE.WebGLRenderer({ canvas: finalCanvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   finalRenderer.setSize(size, size);
   finalRenderer.setPixelRatio(1);
+  finalRenderer.setClearColor(0x000000, 0);
 
   const finalCamera = new THREE.PerspectiveCamera(42, 1, 0.01, 10000);
   finalCamera.position.copy(bestPoint);
@@ -316,6 +195,7 @@ export async function generateThumbnail(opts: ThumbnailOptions): Promise<Blob> {
   });
 
   finalRenderer.dispose();
+  disposeModel(model);
   onProgress?.(1.0);
 
   return blob;

@@ -1,212 +1,81 @@
-# My3DLibrary — Portable 3D Model Library Manager
+# Warhammer Workbench — Powered by My3DLibrary
 
-**A free, self-hosted Plex-style library for your 3D print model collection.**  
-No installation required. Runs from an extracted folder or USB drive on Windows or macOS.
+**A free, self-hosted 3D model library and print planning workbench for Warhammer 40,000 and tabletop miniature enthusiasts.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.2--Beta-blue.svg)](https://github.com/kenny-print-it/My3DLibrary/releases)
-[![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/kennyprintit)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) · [Releases](https://github.com/jameslatto-droid/warhammer-3d-viewer/releases) · [AI library setup guide](docs/AI-WARHAMMER-LIBRARY-SETUP.md) · [Original My3DLibrary](https://github.com/kenny-print-it/My3DLibrary)
 
----
+**Built on the excellent work of [Kenny Print It?](https://github.com/kenny-print-it), the original creator of [My3DLibrary](https://github.com/kenny-print-it/My3DLibrary).** His application provides a genuinely useful foundation for organising, browsing and managing large 3D printing collections. In particular, its optional AI-powered tagging makes it much easier to find and categorise models that would otherwise take considerable time to catalogue manually. The built-in 3D viewer, thumbnail tools and local library management make it a valuable hobby application in its own right.
 
-## What is My3DLibrary?
+Warhammer Workbench builds on that foundation as an independent community fork, retaining the core My3DLibrary capabilities and extending them into a dedicated workspace for Warhammer and tabletop miniature enthusiasts. The aim is to bring large STL and 3MF collections, faction organisation, miniature browsing and print project planning together in one place. Many thanks to Kenny for making the original application available to the community. [Support the original creator on Ko-fi](https://ko-fi.com/kennyprintit).
 
-My3DLibrary is a portable Windows app that turns your folders of STL and 3MF files into a browsable, searchable library — like Plex, but for 3D models.
+![Faction home with faction and chapter navigation](docs/screenshots/faction-home.png)
 
-- **Browse** your collection by collection and category with thumbnail previews
-- **View** models in a built-in interactive 3D viewer — supports both **STL and 3MF** files
-- **Multi-file viewer** — when a model has multiple STL/3MF files, a file selector strip lets you switch between them instantly
-- **Generate Thumbnail** — capture a thumbnail from the 3D viewer with one click; auto-orients to a hero angle or captures your current rotation. A bulk ✦ button generates thumbnails for every model missing renders in one pass
-- **Retake Thumbnail** — hover over any model image and click "Retake Thumbnail" to re-orient the 3D viewer and capture a replacement thumbnail
-- **Auto-tag** models using free local AI (Ollama), with an optional Groq text-only compatibility mode
-- **AI Setup Guide** — interactive wizard with one-click auto-fill for all AI provider settings
-- **Search** by name, tag, or collection
-- **Manage** multiple library locations across different drives
-- **Recycle bin** — soft-delete models with restore and purge options
-- **Bulk tag** — apply or remove tags across multiple models at once
-- **Portable** — runs from a USB drive, no install, no admin rights needed
+## Features
 
-> Your files never leave your computer. My3DLibrary is 100% local.
-
----
-
-## Download
-
-| Platform | Current build | Download |
-|---|---:|---|
-| Windows | **Build 10** | [Download Windows Build 10](https://github.com/kenny-print-it/My3DLibrary/releases/download/v1.2-beta/My3DLibrary-Windows-v1.2-Beta-build10.zip) |
-| macOS | **Build 18** | [Download Mac Build 18](https://github.com/kenny-print-it/My3DLibrary/releases/download/v1.2-beta/My3DLibrary-Mac-v1.2-Beta-build18.zip) |
-
-Previous builds remain available on the [full releases page](https://github.com/kenny-print-it/My3DLibrary/releases).
-
-Extract the ZIP first. On Windows, double-click `My3DLibrary.exe`. On macOS, move `My3DLibrary.app` to a normal folder and open it.
-
----
+- **Faction appearance:** nine visual themes (Neutral, Ultramarines, Blood Angels, Dark Angels, Necrons, Adeptus Mechanicus, Chaos, Orks and T'au), each with day/night scenery, matching emblems and adjustable intensity, blur and surface styling. Night is the default; preferences are remembered per faction. Appearance does not filter the library.
+- **Organise armies and collections:** browse by game, faction, chapter/clan, unit type, nested folders or role-grouped collections (HQ, Troops, Elites and more). Search, favourites and a collapsible navigation tree help manage large collections.
+- **Interactive STL/3MF viewer:** orbit, pan, preset views, temporary model orientation, set base, grid, shaded, studio and wireframe rendering. Switch between individual files without changing the source mesh.
+- **Print planning:** drag or pin models into named projects, select files and quantities, add notes and track planning/ready/printed status. The print tray is a planning tool, not a printer controller or slicer.
+- **Thumbnail workflow:** static gallery previews, individual and bulk generation, transparent greyscale renders tinted to the selected theme; original kit photographs are not tinted.
+- **AI-assisted organisation:** optional local or online tagging, recognition imports with unconfirmed suggestions, reviewed kit indexes and an [AI library preparation guide](docs/AI-WARHAMMER-LIBRARY-SETUP.md).
+- **First-run demo:** explore 25 original generic tabletop STL models, dedicated to the public domain under CC0-1.0. The demo is copied into app data only when no library is configured.
+- **Local library management:** multiple locations, custom virtual hierarchy, indexed kit boundaries, duplicate grouping without deleting files, and ordinary collection browsing.
 
 ## Screenshots
 
-<!-- Add screenshots here once you have them -->
+### Space Marines HQ model gallery — Blood Angels theme
+![Space Marines HQ gallery with miniature renders](docs/screenshots/model-gallery.png)
 
----
+### Interactive 3D viewer and AI recognition
+![Model detail with 3D viewer controls and AI recognition](docs/screenshots/model-detail.png)
 
-## Quick Start
+### Collections and print planning — Blood Angels theme
+![Role-grouped collections and print tray](docs/screenshots/collection-browser.png)
 
-1. Download and unzip `My3DLibrary-Windows-v1.2-Beta-build10.zip`
-2. Double-click `My3DLibrary.exe`
-3. Your browser opens automatically at `http://localhost:3000`
-4. Go to **Settings → Library**, click **Add Folder**, and point it at your models folder
-5. Click **Start Scan** — your library populates automatically
+### HQ collections across factions — T'au day theme
+![HQ collections grouped by faction](docs/screenshots/faction-collections.png)
 
-See `README-PORTABLE.md` inside the ZIP for full documentation including AI setup, scan depth options, and troubleshooting.
+### Necrons theme and appearance controls
+![Faction picker and scenery settings](docs/screenshots/appearance-settings.png)
 
----
+## Getting started
 
-## 3D Viewer
+See the [fork's releases](https://github.com/jameslatto-droid/warhammer-3d-viewer/releases) for published packages. A source archive is not a ready-to-run portable executable. Original upstream release packages do not contain the Workbench features.
 
-My3DLibrary includes a built-in interactive 3D viewer powered by Three.js.
+For a Workbench portable package, extract it, launch `My3DLibrary.exe` on Windows, and open the browser interface (normally at `http://localhost:3000`). Choose **Try the 25-model demo** or add your own folder in **Settings → Library**, then start a scan. See the [portable guide](README-PORTABLE.md) for setup and operation.
 
-### Supported Formats
+### Build from source
 
-| Format | Support |
-|--------|---------|
-| **STL** (binary + ASCII) | ✅ Full support |
-| **3MF** | ✅ Full support (new in v1.2-beta) |
-
-### Multiple Files
-
-If a model folder contains more than one STL or 3MF file, a **file selector strip** appears below the viewer. Each file shows an **STL** (amber) or **3MF** (blue) badge — click any file to switch the preview instantly.
-
-### Generate Thumbnail
-
-When a model has no render images but has an STL or 3MF file, a **"Generate Thumbnail"** button appears below the viewer (owner only).
-
-Clicking it:
-1. Snaps the camera to a classic 3/4 front-left elevated hero angle (if you haven't manually rotated the model)
-2. Captures the visible Three.js canvas as a **512×512 PNG**
-3. Saves the PNG directly into the model's folder on disk
-4. Sets it as the hero image on the library card — no rescan needed
-
-> **Tip:** Rotate the model to any angle you prefer before clicking — the button captures exactly what's on screen.
-
-### Bulk Thumbnail Generation
-
-The **✦ (sparkle) button** in the Library toolbar generates thumbnails for every model that has no render images but has at least one STL or 3MF file.
-
-- A progress card in the bottom-right shows which model is being processed
-- 3MF files are prioritised over STL when both are present
-- A 30-second timeout per model prevents stalling on very large files
-- The library refreshes automatically when complete
-
-### Retake Thumbnail
-
-If the auto-generated thumbnail isn't the angle you want, you can replace it at any time (owner only):
-
-1. Open the model detail page
-2. Hover over the image — a **"Retake Thumbnail"** button appears in the bottom-right corner
-3. Click it to switch to the 3D viewer in **Retake mode**
-4. Rotate the model to the angle you prefer (and switch between STL/3MF files if needed)
-5. Click **"Capture New Thumbnail"** to save the new view, or **"Cancel"** to go back
-
----
-
-## Using Google Drive
-
-Install [Google Drive for Desktop](https://www.google.com/drive/download/) — it mounts your Drive as a local drive letter (e.g. `G:\`). Then add that drive path in Settings just like any local folder. No API keys needed.
-
----
-
-## AI Auto-Tagging (Optional)
-
-My3DLibrary can automatically tag your models by looking at their thumbnail images. AI is completely optional — thumbnails and the 3D viewer work without it.
-
-| Option | Cost | GPU Required | Setup |
-|--------|------|-------------|-------|
-| **Ollama (local)** ⭐ Recommended | Free after download | Optional | Run `Download-AI-Model.bat` for full text + image AI |
-| **Groq** | Provider-controlled quota/pricing | No | Optional **text-only** tagging with `openai/gpt-oss-20b` |
-| **OpenAI** | ~$0.01/model | No | Enter your API key in Settings |
-| **LM Studio** | Free | Recommended | Start the local server, point Settings at `http://localhost:1234/v1` |
-
-### AI Setup Guide (New in v1.2-beta)
-
-In **Settings → AI / LLM Configuration**, click **"AI Setup Guide"** to open the interactive setup wizard.
-
-Each option (A–D) is a collapsible card with step-by-step instructions. At the bottom of each card is a **"Use This Option — Auto-fill Settings"** button that fills in the API URL, text model, and vision model fields automatically. Just paste your API key (if required) and click Save.
-
-### Option A — Ollama (Free Local AI, Fully Offline)
-
-Ollama runs entirely on your PC. A GPU is recommended for best performance, but CPU mode is available for PCs without a dedicated GPU.
-
-1. **Run `Download-AI-Model.bat`** (included in the app folder)
-   - Automatically downloads and installs Ollama if needed
-   - Asks whether you want **GPU mode** (~7 GB download) or **CPU mode** (~3.7 GB download)
-   - Downloads the correct models and configures the app automatically
-2. **Restart `My3DLibrary.exe`**
-3. Go to **Settings → AI Status** and click **Check Again** to confirm both models are green
-
-> **Tip:** The models are stored inside the app folder — move the entire `My3DLibrary-Portable` folder to another PC or USB drive and it works without re-downloading.
-
-### Option B — Groq (Optional Text-Only Cloud AI)
-
-Groq is no longer recommended as the complete AI option. The Groq models previously prefilled by My3DLibrary are being retired, and Groq's suggested replacement, `openai/gpt-oss-20b`, is a text model. It can suggest tags from model names and filenames, but it cannot analyse render images or select a hero image.
-
-Use the AI Setup Guide's **Groq (cloud, text-only)** option only if you specifically want cloud text tagging. Its API availability, limits, and pricing are controlled by Groq. For free text-and-image AI that works offline, use Ollama instead.
-
----
-
-## Building from Source
+Use a current supported Node.js version compatible with Vite 7 and better-sqlite3 (Node.js 22 LTS recommended), and pnpm.
 
 ```bash
-# Install dependencies
+git clone --branch warhammer-workbench https://github.com/jameslatto-droid/warhammer-3d-viewer.git
+cd warhammer-3d-viewer
 pnpm install
-
-# Run in development mode
-pnpm dev
-
-# Build (frontend + server bundle + sync to printlib-portable)
 pnpm run build
+pnpm start
 ```
 
-**Requirements:** Node.js 18+, pnpm
+For development, use `pnpm dev`. On Windows, use a shell supporting POSIX environment assignments or set NODE_ENV in PowerShell and launch the corresponding command directly. See the portable guide for isolated preview settings. Run `pnpm test` and `pnpm check` to test and type-check.
 
----
+## AI and privacy
 
-## Tech Stack
+AI is optional. Local Ollama can analyse models offline; compatible online providers may receive selected thumbnail images or text metadata when deliberately configured. Review provider terms and quotas before enabling them. The library is local; no personal model collection is bundled. The AI setup guide configures tagging, not the separate assistant-driven library preparation workflow. Recognition suggestions remain unconfirmed until reviewed.
 
-- **Frontend:** React 19, Tailwind CSS 4, shadcn/ui, tRPC
-- **Backend:** Node.js, Express, tRPC, Drizzle ORM
-- **Database:** SQLite (via better-sqlite3)
-- **3D Viewer:** Three.js (STL binary/ASCII parser + 3MF parser via fflate)
-- **AI:** Ollama (llama3.2 + moondream/llava) or any OpenAI-compatible API (Groq, OpenAI, LM Studio)
+## Contributing and support
 
----
+Report Workbench-specific issues in [this fork](https://github.com/jameslatto-droid/warhammer-3d-viewer/issues). For the original project, visit [Kenny Print It?'s My3DLibrary](https://github.com/kenny-print-it/My3DLibrary).
 
-## Contributing
+Thank you to **Kenny Print It?** for creating My3DLibrary and sharing it with the community. Please consider supporting the original creator on [Ko-fi](https://ko-fi.com/kennyprintit), [YouTube](https://www.youtube.com/@hahakenny) or [MakerWorld](https://makerworld.com/en/@hahakenny).
 
-Bug reports and feature requests are welcome via [GitHub Issues](https://github.com/kenny-print-it/My3DLibrary/issues).
+## Licence and affiliation
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you'd like to change.
+Application code: [MIT](LICENSE), including the copyright notice declared in
+the [upstream README](https://github.com/kenny-print-it/My3DLibrary#license).
+The generic demo models are separately [CC0-1.0](client/public/demo-library/LICENSE.txt).
+See [third-party notices](THIRD-PARTY-NOTICES.txt) for dependency licences.
+User-supplied models are not included or licensed by this project.
 
----
+Warhammer Workbench is an unofficial, independent fan project, not affiliated with, endorsed by or sponsored by Games Workshop. Warhammer, Warhammer 40,000 and related names and marks belong to their respective owners. Faction scenery is AI-generated fan artwork. No rights to third-party miniature designs or trademarks are granted.
 
-## Support
-
-If My3DLibrary saves you time or brings some order to your collection, consider buying me a coffee!
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/kennyprintit)
-
----
-
-## License
-
-[MIT](LICENSE) — © 2026 Kenny Print It?
-
----
-
-## About
-
-Created by **Kenny Print It?** — a dad from Virginia who turned a fascination with 3D printing into a full-blown obsession.
-
-- 📘 Facebook: [Kennyprintit](https://www.facebook.com/Kennyprintit)
-- 🎥 YouTube: [@hahakenny](https://www.youtube.com/@hahakenny)
-- 🌐 MakerWorld: [@hahakenny](https://makerworld.com/en/@hahakenny)
-- ☕ Ko-fi: [kennyprintit](https://ko-fi.com/kennyprintit)
+Maintained by [jameslatto-droid](https://github.com/jameslatto-droid). Powered by My3DLibrary.

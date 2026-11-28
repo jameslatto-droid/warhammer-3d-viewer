@@ -1,55 +1,79 @@
-/**
- * package-win.mjs
- * Builds My3DLibrary-Windows-v1.2-Beta.zip using the system zip command.
- * Uses new dist/ (freshly built) + existing runtime/node.exe, node_modules, launcher files.
- */
-import { execSync } from "child_process";
-import { existsSync, mkdirSync, rmSync, cpSync } from "fs";
+import { createWriteStream, lstatSync, readdirSync, existsSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { finished } from "node:stream/promises";
+import { ZipArchive } from "archiver";
 
-const PORTABLE = "/home/ubuntu/printlib-portable";
-const WIN_EXTRAS = "/tmp/win-extras";
-const STAGING = "/tmp/win-staging";
-const OUT = "/home/ubuntu/My3DLibrary-Windows-v1.2-Beta.zip";
-
-console.log("📦 Packaging Windows ZIP...");
-
-// Clean and create staging dir
-if (existsSync(STAGING)) rmSync(STAGING, { recursive: true });
-mkdirSync(`${STAGING}/My3DLibrary-Portable/data`, { recursive: true });
-mkdirSync(`${STAGING}/My3DLibrary-Portable/library`, { recursive: true });
-mkdirSync(`${STAGING}/My3DLibrary-Portable/ollama`, { recursive: true });
-
-// 1. Launcher exe (root level)
-cpSync(`${WIN_EXTRAS}/My3DLibrary.exe`, `${STAGING}/My3DLibrary.exe`);
-
-// 2. Portable folder — launcher scripts and icons
-for (const f of ["Start.bat", "Stop.bat", "kenny-logo.ico"]) {
-  cpSync(`${WIN_EXTRAS}/My3DLibrary-Portable/${f}`, `${STAGING}/My3DLibrary-Portable/${f}`);
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+if (args.length !== 5) {
+  throw new Error(
+    "Usage: node tools/package-win.mjs <built-dist> <node-runtime-dir> <runtime-node_modules> <launcher.exe> <output.zip>",
+  );
 }
-// 2a. Source-controlled current documentation and AI setup script
-cpSync("tools/portable-assets/windows/README.txt", `${STAGING}/My3DLibrary-Portable/README.txt`);
-cpSync("tools/portable-assets/windows/Download-AI-Model.bat", `${STAGING}/My3DLibrary-Portable/Download-AI-Model.bat`);
-// 2b. Silent VBScript launcher (new — hides terminal windows)
-cpSync(`${WIN_EXTRAS}/My3DLibrary-Portable/Start.vbs`, `${STAGING}/My3DLibrary-Portable/Start.vbs`);
-// 2c. PowerShell launcher script (required by Start.vbs and My3DLibrary.exe)
-cpSync(`${WIN_EXTRAS}/My3DLibrary-Portable/launcher.ps1`, `${STAGING}/My3DLibrary-Portable/launcher.ps1`);
+const [dist, runtime, dependencies, launcher, output] = args.map(arg => resolve(arg));
+if (existsSync(output)) throw new Error(`Refusing to overwrite ${output}`);
+if (!existsSync(join(runtime, "node.exe")) || !existsSync(join(runtime, "LICENSE"))) {
+  throw new Error("Runtime must contain node.exe and its LICENSE.");
+}
+if (!existsSync(join(dist, "index.js")) || !existsSync(join(dist, "public", "index.html"))) {
+  throw new Error("The frontend and server must be built before packaging.");
+}
+for (const name of ["better-sqlite3", "archiver"]) {
+  if (!existsSync(join(dependencies, name, "package.json"))) {
+    throw new Error(`Missing portable dependency: ${name}`);
+  }
+}
 
-// 3. Runtime (node.exe)
-cpSync(`${WIN_EXTRAS}/My3DLibrary-Portable/runtime`, `${STAGING}/My3DLibrary-Portable/runtime`, { recursive: true });
+const files = [];
 
-// 4. node_modules (better-sqlite3 + archiver — Windows binaries)
-cpSync(`${WIN_EXTRAS}/My3DLibrary-Portable/node_modules`, `${STAGING}/My3DLibrary-Portable/node_modules`, { recursive: true });
+function addFile(source, target) {
+  const stat = lstatSync(source);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Expected regular file: ${source}`);
+  files.push({ source, name: target.replaceAll("\\", "/") });
+}
 
-// 5. NEW dist/ (freshly built frontend + server bundle)
-cpSync(`${PORTABLE}/dist`, `${STAGING}/My3DLibrary-Portable/dist`, { recursive: true });
+function addTree(source, target, dependencyTree = false) {
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      if (dependencyTree && entry.name === ".bin") continue;
+      throw new Error(`Symlinks are not allowed in package inputs: ${join(source, entry.name)}`);
+    }
+    const name = entry.name.toLowerCase();
+    if (dependencyTree && entry.isDirectory() &&
+        [".bin", "test", "tests", "fixture", "fixtures", "example", "examples", "doc", "docs", "benchmark"].includes(name)) continue;
+    if (name === ".env" || name.startsWith(".env.") || name === ".git" ||
+        name === "admin" || /\.(db|sqlite|sqlite3|pem|key|log|bak)$/i.test(name)) {
+      throw new Error(`Forbidden package input: ${join(source, entry.name)}`);
+    }
+    const from = join(source, entry.name);
+    const to = `${target}/${entry.name}`;
+    if (entry.isDirectory()) addTree(from, to, dependencyTree);
+    else addFile(from, to);
+  }
+}
 
-// 6. Create the ZIP
-if (existsSync(OUT)) rmSync(OUT);
-console.log("🗜️  Creating ZIP (this may take a minute)...");
-execSync(`cd "${STAGING}" && zip -r "${OUT}" . -x "*.DS_Store" -x "__MACOSX/*"`, { stdio: "inherit" });
+const portable = "My3DLibrary-Portable";
+addFile(launcher, "My3DLibrary.exe");
+addFile(join(root, "client", "public", "favicon.ico"), `${portable}/kenny-logo.ico`);
+for (const file of ["Start.bat", "Start.vbs", "Stop.bat", "launcher.ps1", "stop-library.ps1", "Download-AI-Model.bat", "README.txt"]) {
+  addFile(join(root, "tools", "portable-assets", "windows", file), `${portable}/${file}`);
+}
+for (const file of ["README-PORTABLE.md", "LICENSE", "NOTICE.txt"]) {
+  addFile(join(root, file), `${portable}/${file}`);
+}
+addFile(join(root, "THIRD-PARTY-NOTICES.txt"), `${portable}/THIRD-PARTY-NOTICES.txt`);
+addFile(join(runtime, "node.exe"), `${portable}/runtime/node.exe`);
+addFile(join(runtime, "LICENSE"), `${portable}/runtime/LICENSE`);
+addFile(join(dist, "index.js"), `${portable}/dist/index.js`);
+addTree(join(dist, "public"), `${portable}/dist/public`);
+addTree(dependencies, `${portable}/node_modules`, true);
 
-// Cleanup
-rmSync(STAGING, { recursive: true });
-
-console.log(`✅ Windows ZIP created: ${OUT}`);
-execSync(`ls -lh "${OUT}"`);
+const archive = new ZipArchive({ zlib: { level: 8 } });
+const stream = createWriteStream(output, { flags: "wx" });
+archive.on("error", (error) => stream.destroy(error));
+archive.on("warning", (error) => stream.destroy(error));
+archive.pipe(stream);
+for (const file of files) archive.file(file.source, { name: file.name });
+await Promise.all([archive.finalize(), finished(stream)]);
+console.log(`Created ${basename(output)} from audited inputs.`);

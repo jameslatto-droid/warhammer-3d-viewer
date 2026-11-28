@@ -1,0 +1,7 @@
+Warhammer Workbench is an independent community fork of My3DLibrary,
+originally created by Kenny Print It?. Upstream declares the MIT licence and
+its copyright notice in its README:
+https://github.com/kenny-print-it/My3DLibrary#license
+
+The original generic demonstration models are separately dedicated under
+CC0 1.0 Universal; see client/public/demo-library/LICENSE.txt.

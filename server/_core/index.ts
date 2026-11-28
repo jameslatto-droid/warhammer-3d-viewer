@@ -11,7 +11,8 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { zipDownloadHandler } from "../zipDownload";
-import { localFileHandler } from "../localFileProxy";
+import { localFileHandler, localFileUrl } from "../localFileProxy";
+import { requireModelFolder } from "../modelFolder";
 import { ENV } from "./env";
 import { initDbIfNeeded } from "../db";
 
@@ -105,6 +106,13 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+  if (process.env.READ_ONLY_PREVIEW === "1") {
+    app.use("/api", (req, res, next) => {
+      if (req.method === "GET" || (req.method === "POST" && req.path === "/auth/guest-login")) return next();
+      res.status(403).json({ error: "Changes are disabled in this read-only preview." });
+    });
+  }
 
   // Local file storage — serve /local-storage/* from DATA_DIR/storage/
   const storageDir = path.resolve(ENV.dataDir, "storage");
@@ -238,7 +246,7 @@ async function startServer() {
         return;
       }
 
-      const { getDb, getModelById, updateModelHeroImage, getEnabledLibraryPaths } = await import("../db");
+      const { getDb, getModelById, updateModelHeroImage } = await import("../db");
 
       const model = await getModelById(modelId);
       if (!model) {
@@ -246,51 +254,36 @@ async function startServer() {
         return;
       }
 
-      const folderPath = model.rootPath;
-      if (!folderPath) {
-        res.status(400).json({ error: "Model has no folder path" });
-        return;
-      }
+      const libraryRoot = model.rootPath;
+      if (!libraryRoot) throw new Error("Model has no library root");
+      const folderPath = requireModelFolder(libraryRoot, model.path);
+      const db = await getDb();
+      if (!db) throw new Error("Database unavailable");
 
       // Write PNG to model folder
       const fileName = `thumbnail_generated_${Date.now()}.png`;
       const absPath = path.join(folderPath, fileName);
-      fs.writeFileSync(absPath, pngBuffer);
+      fs.writeFileSync(absPath, pngBuffer, { flag: "wx" });
 
       // Build the relative path from the library root (for /local-files/ serving)
-      const libraryRoots = await getEnabledLibraryPaths();
-      let serveRelPath = fileName; // fallback: just filename
-      for (const { path: libRoot } of libraryRoots) {
-        const resolved = path.resolve(libRoot);
-        const resolvedAbs = path.resolve(absPath);
-        if (resolvedAbs.startsWith(resolved + path.sep) || resolvedAbs.startsWith(resolved + "/")) {
-          serveRelPath = path.relative(libRoot, absPath).replace(/\\/g, "/");
-          break;
-        }
-      }
-
-      const imageUrl = `/local-files/${serveRelPath}`;
+      const serveRelPath = path.relative(libraryRoot, absPath).replace(/\\/g, "/");
+      const imageUrl = localFileUrl(serveRelPath);
 
       // Register in images array
-      const db = await getDb();
-      if (db) {
-        const { models } = await import("../../drizzle/schema");
-        const { eq } = await import("drizzle-orm");
-        // model.images is already a parsed array (Drizzle uses mode:"json")
-        const imgs: any[] = Array.isArray(model.images) ? [...(model.images as any[])] : [];
-        imgs.unshift({
-          fileId: `generated_thumb_${Date.now()}`,
-          name: fileName,
-          absPath,
-          relativePath: path.relative(folderPath, absPath).replace(/\\/g, "/"),
-          thumbnailLink: imageUrl,
-          webContentLink: imageUrl,
-          mimeType: "image/png",
-        });
-        await db.update(models)
-          .set({ images: imgs as any, imageCount: imgs.length })
-          .where(eq(models.id, modelId));
-      }
+      const { models } = await import("../../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      const imgs = [...(model.images ?? [])];
+      imgs.unshift({
+        fileId: serveRelPath,
+        name: fileName,
+        absPath,
+        thumbnailLink: imageUrl,
+        webContentLink: imageUrl,
+        mimeType: "image/png",
+      });
+      await db.update(models)
+        .set({ images: imgs, imageCount: imgs.length })
+        .where(eq(models.id, modelId));
 
       // Set as hero image
       await updateModelHeroImage(modelId, imageUrl, "manual");
@@ -324,8 +317,9 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
-  server.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}/`);
+  const host = process.env.HOST || "127.0.0.1";
+  server.listen(port, host, () => {
+    console.log(`Server running on http://${host || "localhost"}:${port}/`);
   });
 }
 

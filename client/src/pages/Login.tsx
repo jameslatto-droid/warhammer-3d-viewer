@@ -2,10 +2,13 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Loader2, ArrowRight } from "lucide-react";
+import { useAppearance } from "@/contexts/AppearanceContext";
+import { FactionEmblem } from "@/components/FactionEmblem";
 
 export default function Login() {
   const [, setLocation] = useLocation();
   const { refetch } = useAuth();
+  const { appearance } = useAppearance();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,20 +36,16 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-background p-6">
+    <div className="min-h-screen flex flex-col items-center justify-center p-6">
       {/* Logo + branding */}
       <div className="flex flex-col items-center gap-4 mb-10">
         <div className="relative">
           <div className="absolute inset-0 rounded-2xl bg-primary/20 blur-2xl scale-110" />
-          <img
-            src="/my3dlibrary-logo.png"
-            alt="My3DLibrary"
-            className="relative h-32 w-32 rounded-2xl object-contain shadow-xl"
-          />
+          <FactionEmblem faction={appearance.faction} className="relative h-24 w-24 text-primary" />
         </div>
         <div className="text-center space-y-1">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">My3DLibrary</h1>
-          <p className="text-sm text-muted-foreground">Kenny Print It? — 3D Model Library</p>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">Warhammer Workbench</h1>
+          <p className="text-sm text-muted-foreground">Powered by My3DLibrary</p>
           <p className="text-xs text-muted-foreground/50 tracking-wide">v{__APP_VERSION__}</p>
         </div>
       </div>
@@ -76,7 +75,7 @@ export default function Login() {
       )}
 
       <p className="mt-8 text-xs text-muted-foreground/50 text-center">
-        Running locally on your PC · localhost:3000
+        Running locally on your PC
       </p>
     </div>
   );

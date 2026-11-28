@@ -63,7 +63,7 @@ const SOCIALS = [
 
 export default function About() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
       {/* Hero section */}
       <div className="bg-gradient-to-br from-[#1a2b4c] to-[#2d4a7a] text-white py-16 px-6">
         <div className="max-w-3xl mx-auto text-center">
@@ -179,26 +179,27 @@ export default function About() {
         <Card>
           <CardContent className="pt-6">
             <h2 className="text-xl font-bold mb-3 flex items-center gap-2">
-              About My3DLibrary
-              <Badge variant="secondary">v1.2 Beta</Badge>
+              About Warhammer Workbench
+              <Badge variant="secondary">Community edition</Badge>
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-              My3DLibrary is a self-hosted 3D model library created by Kenny Print It? to help
-              3D printing enthusiasts organize, browse, and manage their model collections.
-              Built with AI-powered tagging, a built-in STL viewer, and support for multiple
-              library locations across different drives.
+              Warhammer Workbench is an independent community edition powered by My3DLibrary,
+              originally created by Kenny Print It?. It provides faction-based browsing,
+              day and night scenery, interactive STL and 3MF viewing, AI-assisted library
+              organisation and print project planning for tabletop miniature enthusiasts.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Your files stay on your computer — My3DLibrary never uploads your models anywhere.
-              Everything runs locally on your machine.
+              Your library stays on your computer. Optional online AI providers may receive selected
+              thumbnails or text metadata when configured. Warhammer Workbench is an unofficial
+              fan project and is not affiliated with or endorsed by Games Workshop.
             </p>
           </CardContent>
         </Card>
 
         {/* Footer */}
         <div className="text-center text-xs text-muted-foreground pb-4">
-          <p>My3DLibrary v1.2 Beta — Created by Kenny Print It?</p>
-          <p className="mt-1">3D Printing &amp; Designs — Hobby, Cosplay, Toys, Gadgets &amp; Mods</p>
+          <p>Warhammer Workbench — Powered by My3DLibrary by Kenny Print It?</p>
+          <p className="mt-1">Community fork maintained by <a className="underline" href="https://github.com/jameslatto-droid/warhammer-3d-viewer" target="_blank" rel="noopener noreferrer">jameslatto-droid</a></p>
         </div>
       </div>
     </div>

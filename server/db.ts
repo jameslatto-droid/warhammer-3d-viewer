@@ -1,8 +1,9 @@
-import { eq, inArray, notInArray, like, and, sql, desc, asc, isNull } from "drizzle-orm";
+import { eq, inArray, notInArray, like, and, or, sql, desc, asc, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
+import { requireModelFolder } from "./modelFolder";
 // Resolve the better-sqlite3 native .node addon explicitly.
 // This bypasses the `bindings` package which fails when the app runs from
 // a non-standard path (e.g. macOS ~/Library/Application Support).
@@ -20,6 +21,8 @@ import {
   InsertUser,
   users,
   models,
+  recognitionInfo,
+  duplicateAliases,
   categories,
   tags,
   modelTags,
@@ -56,6 +59,11 @@ export async function getDb() {
       const sqlite = new Database(dbPath, nativeBinding ? { nativeBinding } : undefined);
       sqlite.pragma("journal_mode = WAL");
       sqlite.pragma("foreign_keys = ON");
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS recognition_info (
+        modelId INTEGER PRIMARY KEY, searchText TEXT NOT NULL, details TEXT NOT NULL
+      ); CREATE TABLE IF NOT EXISTS duplicate_aliases (
+        modelId INTEGER PRIMARY KEY, representativeId INTEGER NOT NULL
+      );`);
       _db = drizzle(sqlite);
     } catch (error) {
       console.warn("[Database] Failed to open SQLite:", error);
@@ -261,6 +269,26 @@ export async function upsertModel(data: {
 }) {
   const db = await getDb();
   if (!db) return;
+  const prior = (await db.select().from(models).where(eq(models.driveId, data.driveId)).limit(1))[0];
+  if (prior && (
+    prior.path !== data.path ||
+    JSON.stringify(prior.modelFiles ?? []) !== JSON.stringify(data.modelFiles) ||
+    JSON.stringify(prior.images ?? []) !== JSON.stringify(data.images)
+  )) {
+    const alias = (await db.select().from(duplicateAliases).where(eq(duplicateAliases.modelId, prior.id)).limit(1))[0];
+    const representativeId = alias?.representativeId ?? prior.id;
+    await db.delete(duplicateAliases).where(or(
+      eq(duplicateAliases.modelId, prior.id),
+      eq(duplicateAliases.representativeId, representativeId),
+    ));
+    const info = (await db.select().from(recognitionInfo).where(eq(recognitionInfo.modelId, representativeId)).limit(1))[0];
+    if (info?.details.aliases.length) {
+      await db.update(recognitionInfo).set({
+        details: { ...info.details, aliases: [] },
+        searchText: [info.details.candidate, info.details.faction, info.details.family, info.details.relationship].join(" "),
+      }).where(eq(recognitionInfo.modelId, representativeId));
+    }
+  }
   const values: InsertModel = {
     driveId: data.driveId,
     name: data.name,
@@ -307,6 +335,11 @@ export async function getAllModels(filters?: {
   const db = await getDb();
   if (!db) return [];
 
+  const aliases = await db.select().from(duplicateAliases);
+  const aliasToRepresentative = new Map(aliases.map(row => [row.modelId, row.representativeId]));
+  const hidden = new Set(aliasToRepresentative.keys());
+  const visible = <T extends { id: number }>(rows: T[]) => rows.filter(row => !hidden.has(row.id));
+
   // Helper to apply client-side sort to a result set
   function applySort<T extends { name: string; fileCount: number | null; imageCount: number | null; lastScanned: Date | null; driveCreatedAt?: Date | null }>(rows: T[]): T[] {
     const sortBy = filters?.sortBy;
@@ -326,19 +359,14 @@ export async function getAllModels(filters?: {
     });
   }
 
+  let requiredTagIds: Set<number> | null = null;
   if (filters?.tagIds && filters.tagIds.length > 0) {
     const taggedModelIds = await db
       .select({ modelId: modelTags.modelId })
       .from(modelTags)
       .where(inArray(modelTags.tagId, filters.tagIds));
-    const ids = Array.from(new Set(taggedModelIds.map((r) => r.modelId)));
-    if (ids.length === 0) return [];
-    const conditions: ReturnType<typeof eq>[] = [inArray(models.id, ids) as any];
-    if (filters.search) conditions.push(like(models.name, `%${filters.search}%`) as any);
-    if (filters.categoryId) conditions.push(eq(models.categoryId, filters.categoryId) as any);
-    let tagRows = await db.select().from(models).where(and(...conditions));
-    if (filters.fileType) tagRows = tagRows.filter((m) => (m.modelFiles as any[])?.some((f: any) => f.name?.toLowerCase().endsWith(`.${filters!.fileType!.toLowerCase()}`)));
-    return applySort(tagRows);
+    requiredTagIds = new Set(taggedModelIds.map((r) => aliasToRepresentative.get(r.modelId) ?? r.modelId));
+    if (requiredTagIds.size === 0) return [];
   }
 
   // When searching by text, also find models whose tags match the search term
@@ -357,11 +385,17 @@ export async function getAllModels(filters?: {
     } else {
       tagMatchIds = new Set();
     }
+    const matches = await db.select({ modelId: recognitionInfo.modelId })
+      .from(recognitionInfo).where(like(recognitionInfo.searchText, `%${filters.search}%`));
+    for (const match of matches) {
+      tagMatchIds.add(aliasToRepresentative.get(match.modelId) ?? match.modelId);
+    }
   }
 
   const conditions = [];
   if (filters?.categoryId) conditions.push(eq(models.categoryId, filters.categoryId));
-  let allRows = conditions.length > 0 ? await db.select().from(models).where(and(...conditions)) : await db.select().from(models);
+  let allRows = visible(conditions.length > 0 ? await db.select().from(models).where(and(...conditions)) : await db.select().from(models));
+  if (requiredTagIds) allRows = allRows.filter(row => requiredTagIds!.has(row.id));
 
   // Filter by search: match model name OR tag name
   if (filters?.search) {
@@ -383,6 +417,7 @@ export async function getRecentModels(limit = 20) {
   return db
     .select()
     .from(models)
+    .where(notInArray(models.id, db.select({ id: duplicateAliases.modelId }).from(duplicateAliases)))
     .orderBy(desc(sql`COALESCE(${models.driveCreatedAt}, ${models.lastScanned})`))
     .limit(limit);
 }
@@ -392,6 +427,13 @@ export async function getModelById(id: number) {
   if (!db) return undefined;
   const result = await db.select().from(models).where(eq(models.id, id)).limit(1);
   return result[0];
+}
+
+export async function getRecognitionInfo(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(recognitionInfo).where(eq(recognitionInfo.modelId, id)).limit(1);
+  return rows[0]?.details;
 }
 
 export async function updateModelMeta(
@@ -423,7 +465,8 @@ export async function clearModelHeroImage(id: number) {
 export async function getModelCount() {
   const db = await getDb();
   if (!db) return 0;
-  const result = await db.select({ count: sql<number>`count(*)` }).from(models);
+  const result = await db.select({ count: sql<number>`count(*)` }).from(models)
+    .where(notInArray(models.id, db.select({ id: duplicateAliases.modelId }).from(duplicateAliases)));
   return result[0]?.count ?? 0;
 }
 
@@ -634,22 +677,25 @@ export async function deleteModel(modelId: number): Promise<{ success: boolean; 
   const rows = await db.select().from(models).where(eq(models.id, modelId)).limit(1);
   const model = rows[0];
   if (!model) return { success: false, message: "Model not found" };
+  if (model.driveId?.includes("::indexed::")) {
+    return { success: false, message: "Deleting indexed kits in the app is disabled; manage the kit folder and review the index first." };
+  }
 
-  const folderPath = (model as any).rootPath as string | null;
-  if (!folderPath || !fs.existsSync(folderPath)) {
-    // No folder on disk — just remove from DB
-    await db.delete(modelTags).where(eq(modelTags.modelId, modelId));
-    await db.delete(models).where(eq(models.id, modelId));
-    return { success: true, message: "Model removed from library (no folder found on disk)" };
+  let folderPath: string;
+  try {
+    folderPath = requireModelFolder(model.rootPath, model.path);
+  } catch (error) {
+    return { success: false, message: `Cannot locate kit folder: ${error instanceof Error ? error.message : String(error)}` };
   }
 
   // Move folder to .trash sibling directory
   const parentDir = path.dirname(folderPath);
   const trashDir = path.join(parentDir, ".trash");
-  try { fs.mkdirSync(trashDir, { recursive: true }); } catch {}
   const folderName = path.basename(folderPath);
   const trashFolderPath = path.join(trashDir, `${Date.now()}_${folderName}`);
   try {
+    fs.mkdirSync(trashDir, { recursive: true });
+    if (fs.existsSync(trashFolderPath)) throw new Error("Trash destination already exists");
     fs.renameSync(folderPath, trashFolderPath);
   } catch (e: any) {
     return { success: false, message: `Could not move folder to trash: ${e.message}` };
