@@ -10,6 +10,24 @@ is not merged with newer upstream work.
 The changes fall into two groups: general improvements that could benefit any
 My3DLibrary user, and features specific to the Warhammer collection.
 
+## Visual baseline: 28 November 2026
+
+These screenshots show the workbench as it looked on this date, for comparison
+with future changes. They are not screenshots of the original upstream app.
+The print-tray model thumbnail is masked in the public images.
+
+### Collections and print tray
+
+![Role-grouped Collections and the right-hand print tray](docs/screenshots/2026-11-28/collections-overview.png)
+
+### Faction collections within HQ
+
+![HQ collections grouped by faction, with breadcrumbs](docs/screenshots/2026-11-28/hq-collections.png)
+
+### Faction overview
+
+![Faction browsing overview and print tray](docs/screenshots/2026-11-28/faction-overview.png)
+
 ## General improvements
 
 ### Browsing
