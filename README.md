@@ -2,7 +2,7 @@
 
 **A free, self-hosted 3D model library and print planning workbench for Warhammer 40,000 and tabletop miniature enthusiasts.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) · [Releases](https://github.com/jameslatto-droid/warhammer-3d-viewer/releases) · [AI library setup guide](docs/AI-WARHAMMER-LIBRARY-SETUP.md) · [Original My3DLibrary](https://github.com/kenny-print-it/My3DLibrary)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) · [Source releases](https://github.com/jameslatto-droid/warhammer-3d-viewer/releases) · [AI library setup guide](docs/AI-WARHAMMER-LIBRARY-SETUP.md) · [Original My3DLibrary](https://github.com/kenny-print-it/My3DLibrary)
 
 **Built on the excellent work of [Kenny Print It?](https://github.com/kenny-print-it), the original creator of [My3DLibrary](https://github.com/kenny-print-it/My3DLibrary).** His application provides a genuinely useful foundation for organising, browsing and managing large 3D printing collections. In particular, its optional AI-powered tagging makes it much easier to find and categorise models that would otherwise take considerable time to catalogue manually. The built-in 3D viewer, thumbnail tools and local library management make it a valuable hobby application in its own right.
 
@@ -40,23 +40,47 @@ Warhammer Workbench builds on that foundation as an independent community fork, 
 
 ## Getting started
 
-See the [fork's releases](https://github.com/jameslatto-droid/warhammer-3d-viewer/releases) for published packages. A source archive is not a ready-to-run portable executable. Original upstream release packages do not contain the Workbench features.
+Warhammer Workbench is a source-first community project. Clone the repository or download a source archive from the [releases page](https://github.com/jameslatto-droid/warhammer-3d-viewer/releases) to run, explore and modify the application.
 
-For a Workbench portable package, extract it, launch `My3DLibrary.exe` on Windows, and open the browser interface (normally at `http://localhost:3000`). Choose **Try the 25-model demo** or add your own folder in **Settings → Library**, then start a scan. See the [portable guide](README-PORTABLE.md) for setup and operation.
+### Requirements
 
-### Build from source
+- Node.js 22 LTS
+- pnpm 10.4.1 (the version specified in `package.json`)
+- Git, if cloning the repository
 
-Use a current supported Node.js version compatible with Vite 7 and better-sqlite3 (Node.js 22 LTS recommended), and pnpm.
+If pnpm is not installed, run `npm install -g pnpm@10.4.1`.
 
-```bash
+### Run from source (Windows PowerShell)
+
+```powershell
 git clone --branch warhammer-workbench https://github.com/jameslatto-droid/warhammer-3d-viewer.git
 cd warhammer-3d-viewer
-pnpm install
-pnpm run build
-pnpm start
+pnpm install --frozen-lockfile
+$env:NODE_ENV = 'development'
+pnpm exec tsx watch server/_core/index.ts
 ```
 
-For development, use `pnpm dev`. On Windows, use a shell supporting POSIX environment assignments or set NODE_ENV in PowerShell and launch the corresponding command directly. See the portable guide for isolated preview settings. Run `pnpm test` and `pnpm check` to test and type-check.
+On Linux or macOS, use the same clone and install commands, followed by `pnpm dev`. Platform-specific packaging is separate from running the source.
+
+Open the local URL printed in the terminal (normally [http://127.0.0.1:3000](http://127.0.0.1:3000)). Choose **Try the 25-model demo** or add your own folder in **Settings → Library**, then start a scan. Press Ctrl+C in the terminal to stop the server.
+
+### Production build
+
+```powershell
+pnpm check
+pnpm test
+pnpm run build
+$env:NODE_ENV = 'production'
+node dist/index.js
+```
+
+On Linux or macOS, use `pnpm start` after building. For development, testing and packaging guidance, see [Development](docs/DEVELOPMENT.md).
+
+The server binds to the local computer by default. Use a separate data directory and an unused port when testing alongside an existing installation.
+
+### Portable distribution
+
+A prebuilt Windows executable is not required. Source archives contain editable application code, not an installed application or a signed executable. The [portable guide](README-PORTABLE.md) describes the optional portable packaging format for anyone who wishes to build it.
 
 ## AI and privacy
 
