@@ -1,0 +1,77 @@
+name: Installation issue
+description: Report a dependency, build, startup or first-run problem.
+title: "[Install]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with the Getting started section of the README. Warhammer Workbench is distributed as editable source; a signed executable is not required.
+        Do not disable security protections. Remove credentials, API keys and private paths from logs before posting.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "e.g. warhammer-workbench-v1.0.0-preview.1"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and architecture
+      placeholder: "e.g. Windows 11 x64"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Node.js and pnpm versions
+      description: Run node --version and pnpm --version, if available.
+    validations:
+      required: true
+  - type: dropdown
+    id: method
+    attributes:
+      label: Installation method
+      options:
+        - Git clone
+        - Source archive (ZIP or tar.gz)
+        - Self-built portable package
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did the problem occur?
+      options:
+        - Installing prerequisites
+        - Installing dependencies
+        - Type checking or tests
+        - Building the application
+        - Starting the server
+        - Opening the browser interface
+        - First-run setup or demo library
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands and steps taken
+      description: Include the command that failed and any relevant changes to the documented procedure.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error output
+      description: Paste the relevant terminal error or describe what you observe. Redact sensitive information.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the README and existing issues, and removed sensitive information.
+          required: true

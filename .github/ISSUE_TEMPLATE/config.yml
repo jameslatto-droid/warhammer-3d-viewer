@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, ideas and community discussions
+    url: https://github.com/jameslatto-droid/warhammer-3d-viewer/discussions
+    about: Ask questions, discuss workflows, share ideas and show how you use Warhammer Workbench.
+  - name: Installation and development guide
+    url: https://github.com/jameslatto-droid/warhammer-3d-viewer#getting-started
+    about: Read the source installation and launch instructions before reporting an installation issue.

@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest an improvement to the application.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Specific, actionable improvements belong here. For exploratory ideas or general conversations, use Discussions.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to achieve?
+      description: Describe the workflow, problem or limitation you encounter.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement
+      description: Explain how the feature could work and what a useful result would look like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: Optional. What have you tried already?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Related functionality
+      options:
+        - Library organisation
+        - Model viewing and thumbnails
+        - Appearance and factions
+        - AI-assisted organisation
+        - Print planning
+        - Installation and documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Optional examples or mockups. Do not include private or unauthorised material.
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked existing issues and discussions for similar suggestions.
+          required: true

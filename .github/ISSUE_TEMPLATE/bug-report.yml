@@ -1,0 +1,73 @@
+name: Bug report
+description: Report a reproducible problem with Warhammer Workbench.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check existing issues before submitting. For installation and startup problems, use the Installation issue form. For general questions, use Discussions.
+        Do not include credentials, API keys, private library paths, personal data or copyrighted model files.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "e.g. warhammer-workbench-v1.0.0-preview.1"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and browser
+      placeholder: "e.g. Windows 11, Chrome"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected functionality
+      options:
+        - Library browsing and scanning
+        - STL or 3MF viewer
+        - Thumbnails and appearance
+        - AI-assisted tagging or recognition
+        - Print planning
+        - Demo library
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the problem and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: If possible, reproduce with the included demo library or a freely shareable model.
+      placeholder: |
+        1. Open...
+        2. Select...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or relevant logs
+      description: Optional. Redact private paths, account information and credentials before sharing.
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked existing issues for duplicates and removed sensitive information.
+          required: true
