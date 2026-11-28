@@ -9,13 +9,14 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import AppearanceSettings from "@/components/AppearanceSettings";
 
 const TAG_COLORS = [
   "#6366f1", "#8b5cf6", "#ec4899", "#f43f5e", "#f97316",
   "#eab308", "#22c55e", "#14b8a6", "#06b6d4", "#3b82f6",
 ];
 
-type SettingsTab = "library" | "tags" | "trash";
+type SettingsTab = "library" | "tags" | "trash" | "appearance";
 
 // ── Folder Browser Dialog ──────────────────────────────────────────────────
 function FolderBrowserDialog({
@@ -224,15 +225,15 @@ function AISetupGuideDialog({
                 <p>Ollama runs AI models directly on your computer — <strong className="text-foreground">no internet connection, no account, and no monthly fee required.</strong> You need a PC with at least 8 GB of RAM.</p>
 
                 <div className="rounded-lg bg-green-500/10 border border-green-500/30 px-3 py-2.5 space-y-2">
-                  <p className="font-medium text-green-400">⚡ Easiest way — use the included batch file</p>
-                  <p>In your <span className="font-mono">My3DLibrary-Portable</span> folder, double-click <strong className="text-foreground">Download-AI-Model.bat</strong>. It will download and install everything automatically. Then skip to Step 3.</p>
+                  <p className="font-medium text-green-400">Use an existing local Ollama service</p>
+                  <p>Configure a running Ollama service and its installed models below. Automatic setup is disabled on this shared machine to avoid stopping other users' processes.</p>
                 </div>
 
                 <p className="font-medium text-foreground/70">— or set it up manually —</p>
 
                 <div className="rounded-lg bg-secondary border border-border/50 px-3 py-2.5 space-y-2">
-                  <p className="font-medium text-foreground">Step 1 — Download and install Ollama</p>
-                  <p>Go to <span className="font-mono text-primary">ollama.com/download</span> in your browser and download the Windows version. You'll get a file called <span className="font-mono">OllamaSetup.exe</span>. Run it to install Ollama like any normal program.</p>
+                  <p className="font-medium text-foreground">Step 1 — Run Ollama separately</p>
+                  <p>Use your existing Ollama runtime or another approved local Ollama service. My3DLibrary will not start, stop, or install it.</p>
                 </div>
 
                 <div className="rounded-lg bg-secondary border border-border/50 px-3 py-2.5 space-y-2">
@@ -243,8 +244,8 @@ function AISetupGuideDialog({
                 </div>
 
                 <div className="rounded-lg bg-secondary border border-border/50 px-3 py-2.5 space-y-2">
-                  <p className="font-medium text-foreground">Step 3 — Restart My3DLibrary</p>
-                  <p>Close the app completely and reopen it using <span className="font-mono">My3DLibrary.exe</span>. Ollama will start automatically in the background.</p>
+                  <p className="font-medium text-foreground">Step 3 — Configure the service</p>
+                  <p>Start Ollama separately and enter its API URL and model names in the AI settings. My3DLibrary does not start or stop Ollama.</p>
                 </div>
 
                 <div className="rounded-lg bg-secondary border border-border/50 px-3 py-2.5 space-y-1.5">
@@ -426,7 +427,7 @@ export default function Settings() {
   const [showAddFolder, setShowAddFolder] = useState(false);
   const [newFolderPath, setNewFolderPath] = useState("");
   const [newFolderLabel, setNewFolderLabel] = useState("");
-  const [newFolderScanDepth, setNewFolderScanDepth] = useState<2 | 3>(2);
+  const [newFolderScanDepth, setNewFolderScanDepth] = useState<0 | 2 | 3>(2);
   const [showFolderBrowser, setShowFolderBrowser] = useState(false);
   const [folderBrowserTarget, setFolderBrowserTarget] = useState<"new">("new");
 
@@ -518,10 +519,14 @@ export default function Settings() {
             utils.categories.list.invalidate();
             const log = status.lastScan;
             if (log?.status === "completed") toast.success(`Scan complete — ${log.modelsFound} models found.`);
+            else if (log?.status === "failed") toast.error(`Scan failed: ${log.errorMessage || "Unknown error"}`);
           }
         }, 2000);
+      } else {
+        toast.error(data.message);
       }
     },
+    onError: (error) => toast.error(`Could not start scan: ${error.message}`),
   });
 
   const startRePickPoll = (setRunning: (v: boolean) => void, label: string) => {
@@ -595,6 +600,7 @@ export default function Settings() {
   const lastScan = scanStatus?.lastScan;
 
   const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
+    { id: "appearance", label: "Appearance", icon: <Eye className="w-4 h-4" /> },
     { id: "library", label: "Library", icon: <FolderOpen className="w-4 h-4" /> },
     { id: "tags", label: "Tags", icon: <Tag className="w-4 h-4" /> },
     { id: "trash", label: "Trash", icon: <Trash2 className="w-4 h-4" /> },
@@ -659,6 +665,7 @@ export default function Settings() {
         </div>
 
         {/* ── Library Tab ── */}
+        {activeTab === "appearance" && <AppearanceSettings />}
         {activeTab === "library" && (
           <div className="space-y-6">
 
@@ -713,7 +720,7 @@ export default function Settings() {
                     <div className="px-3 pb-2.5 flex items-center gap-2">
                       <span className="text-[11px] text-muted-foreground">Scan depth:</span>
                       <div className="flex gap-1">
-                        {([2, 3] as const).map((d) => (
+                        {([2, 3, 0] as const).map((d) => (
                           <button
                             key={d}
                             onClick={() => updateLibraryPathDepth.mutate({ id: lp.id, scanDepth: d })}
@@ -723,16 +730,16 @@ export default function Settings() {
                                 ? "bg-primary text-primary-foreground border-primary"
                                 : "bg-secondary text-muted-foreground border-border/50 hover:text-foreground"
                             )}
-                            title={d === 2 ? "2 levels: Folder/Collection/Model" : "3 levels: Folder/Group/Collection/Model"}
+                            title={d === 2 ? "2 levels: Folder/Collection/Model" : d === 3 ? "3 levels: Folder/Group/Collection/Model" : "Read reviewed kit folders from the Admin index"}
                           >
-                            {d === 2 ? "2-level" : "3-level"}
+                            {d === 2 ? "2-level" : d === 3 ? "3-level" : "Indexed"}
                           </button>
                         ))}
                       </div>
                       <span className="text-[10px] text-muted-foreground/60">
                         {(lp.scanDepth ?? 2) === 2
                           ? "Each subfolder = one model"
-                          : "Subfolder → subfolder → model"}
+                          : lp.scanDepth === 3 ? "Subfolder → subfolder → model" : "Reviewed kit folders at any depth"}
                       </span>
                     </div>
                   </div>
@@ -791,7 +798,7 @@ export default function Settings() {
                     <div className="space-y-1.5">
                       <label className="text-xs text-muted-foreground">Scan depth</label>
                       <div className="flex gap-2">
-                        {([2, 3] as const).map((d) => (
+                        {([2, 3, 0] as const).map((d) => (
                           <button
                             key={d}
                             type="button"
@@ -803,14 +810,16 @@ export default function Settings() {
                                 : "bg-secondary text-muted-foreground border-border/50 hover:text-foreground"
                             )}
                           >
-                            {d === 2 ? "2-level (Collection → Model)" : "3-level (Group → Collection → Model)"}
+                            {d === 2 ? "2-level (Collection → Model)" : d === 3 ? "3-level (Group → Collection → Model)" : "Indexed nested kits"}
                           </button>
                         ))}
                       </div>
                       <p className="text-[11px] text-muted-foreground/70">
                         {newFolderScanDepth === 2
                           ? "Each direct subfolder of your chosen folder = one model tile"
-                          : "Two levels of subfolders before model tiles — use when your folder has categories inside categories"}
+                          : newFolderScanDepth === 3
+                            ? "Two levels of subfolders before model tiles — use when your folder has categories inside categories"
+                            : "Uses Admin/My3DLibrary Kit Folders.json. Existing records are not automatically deleted."}
                       </p>
                     </div>
                     <div className="flex gap-2">
@@ -1040,7 +1049,7 @@ export default function Settings() {
                           <AlertCircle className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm font-medium text-orange-300">Text model not found: <span className="font-mono">{name}</span></p>
-                            <p className="text-xs text-muted-foreground mt-0.5">Run <span className="font-mono">Download-AI-Model.bat</span> or set the Text Model field above.</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">Check the local AI service or set the Text Model field above.</p>
                           </div>
                         </div>
                       );
@@ -1062,7 +1071,7 @@ export default function Settings() {
                           <AlertCircle className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm font-medium text-orange-300">Vision model not found: <span className="font-mono">{name}</span></p>
-                            <p className="text-xs text-muted-foreground mt-0.5">Run <span className="font-mono">Download-AI-Model.bat</span> or set the Vision Model field above.</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">Check the local AI service or set the Vision Model field above.</p>
                           </div>
                         </div>
                       );

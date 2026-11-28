@@ -14,9 +14,10 @@
 import fs from "fs/promises";
 import fsSync from "fs";
 import path from "path";
+import { z } from "zod";
 import { extract3mfThumbnail, save3mfThumbnail } from "./3mfThumbnail";
 
-const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff"]);
+const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff", ".jfif"]);
 const MODEL_EXTS = new Set([".stl", ".3mf", ".obj", ".step", ".stp", ".iges", ".igs", ".fcstd", ".blend", ".f3d", ".amf"]);
 const DOC_EXTS = new Set([".pdf", ".txt", ".md", ".docx"]);
 
@@ -92,12 +93,31 @@ function isDateFolder(name: string): boolean {
 
 function getMimeType(ext: string): string {
   const map: Record<string, string> = {
-    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-    ".gif": "image/gif", ".webp": "image/webp",
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg", ".png": "image/png",
+    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp", ".tiff": "image/tiff",
     ".stl": "model/stl", ".3mf": "model/3mf", ".obj": "model/obj",
     ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown",
   };
   return map[ext.toLowerCase()] ?? "application/octet-stream";
+}
+
+async function getModelFileMimeType(filePath: string, ext: string): Promise<string> {
+  if (ext !== ".stl" && ext !== ".3mf") return getMimeType(ext);
+  const file = await fs.open(filePath, "r");
+  try {
+    const header = Buffer.alloc(12);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    const bytes = header.subarray(0, bytesRead);
+    if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
+    if (bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) return "image/jpeg";
+    if (bytes.subarray(0, 6).toString("ascii") === "GIF87a" || bytes.subarray(0, 6).toString("ascii") === "GIF89a") return "image/gif";
+    if (bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+    if (bytes.subarray(0, 2).toString("ascii") === "BM") return "image/bmp";
+    if (bytes.length >= 4 && (bytes.subarray(0, 4).equals(Buffer.from([73, 73, 42, 0])) || bytes.subarray(0, 4).equals(Buffer.from([77, 77, 0, 42])))) return "image/tiff";
+    return getMimeType(ext);
+  } finally {
+    await file.close();
+  }
 }
 
 /**
@@ -106,7 +126,9 @@ function getMimeType(ext: string): string {
  */
 async function collectFilesInFolder(
   folderPath: string,
-  libraryRoot: string
+  libraryRoot: string,
+  strict: boolean = false,
+  recursive: boolean = true,
 ): Promise<ScannedFile[]> {
   const files: ScannedFile[] = [];
 
@@ -114,31 +136,158 @@ async function collectFilesInFolder(
     let entries: import('node:fs').Dirent<string>[];
     try {
       entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return;
     }
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        await walk(fullPath);
+        if (recursive) await walk(fullPath);
       } else if (entry.isFile()) {
         const ext = path.extname(entry.name).toLowerCase();
-        const stat = await fs.stat(fullPath).catch(() => null);
+        const stat = strict ? await fs.stat(fullPath) : await fs.stat(fullPath).catch(() => null);
         const relativePath = path.relative(libraryRoot, fullPath).replace(/\\/g, "/");
         files.push({
           name: entry.name,
           relativePath,
           size: stat?.size ?? 0,
-          mimeType: getMimeType(ext),
+          mimeType: await getModelFileMimeType(fullPath, ext),
           isImage: IMAGE_EXTS.has(ext),
           isModel: MODEL_EXTS.has(ext),
         });
+      } else if (strict && entry.isSymbolicLink()) {
+        throw new Error(`Linked file or folder in indexed kit: ${fullPath}`);
       }
     }
   }
 
   await walk(folderPath);
   return files;
+}
+
+const kitIndexSchema = z.object({
+  version: z.literal(1),
+  verifiedComplete: z.boolean(),
+  kitFolders: z.array(z.string().min(1)).min(1),
+  allowProvisional: z.boolean().default(false),
+  provisionalDirectFolders: z.array(z.string().min(1)).default([]),
+});
+
+/**
+ * Import explicitly reviewed kit boundaries without guessing which nested
+ * folders are kits or writing generated thumbnails into the library.
+ */
+export async function scanIndexedLibrary(
+  libraryRoot: string,
+  onProgress?: ScanProgressCallback,
+): Promise<ScannedCategory[]> {
+  const indexPath = path.join(libraryRoot, "Admin", "My3DLibrary Kit Folders.json");
+  const index = kitIndexSchema.parse(JSON.parse(await fs.readFile(indexPath, "utf8")));
+  if (!index.verifiedComplete && !index.allowProvisional) {
+    throw new Error(`Kit folder index is incomplete and requires review: ${indexPath}`);
+  }
+  if (index.verifiedComplete && (index.allowProvisional || index.provisionalDirectFolders.length)) {
+    throw new Error(`A verified index cannot contain provisional folders: ${indexPath}`);
+  }
+  const root = path.resolve(libraryRoot);
+  if ((await fs.lstat(root)).isSymbolicLink()) {
+    throw new Error(`Indexed library root cannot be a link: ${root}`);
+  }
+  const parseFolder = (folder: string, direct: boolean) => {
+    const relative = folder.replace(/\\/g, "/");
+    const segments = relative.split("/");
+    if (
+      path.posix.isAbsolute(relative) || path.win32.isAbsolute(folder) ||
+      segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes(":")) ||
+      segments[0].toLowerCase() === "admin"
+    ) {
+      throw new Error(`Invalid indexed kit path: ${folder}`);
+    }
+    return { relative, segments, direct, key: process.platform === "win32" ? relative.toLowerCase() : relative };
+  };
+  const paths = index.kitFolders.map(folder => parseFolder(folder, false))
+    .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+  const kitKeys = new Set<string>();
+  for (const kit of paths) {
+    const parts = kit.key.split("/");
+    for (let i = 1; i <= parts.length; i++) {
+      if (kitKeys.has(parts.slice(0, i).join("/"))) {
+        throw new Error(`Duplicate or overlapping indexed kit: ${kit.relative}`);
+      }
+    }
+    kitKeys.add(kit.key);
+  }
+  const directKeys = new Set<string>();
+  for (const folder of index.provisionalDirectFolders) {
+    const kit = parseFolder(folder, true);
+    const parts = kit.key.split("/");
+    if (directKeys.has(kit.key) ||
+        parts.some((_, i) => kitKeys.has(parts.slice(0, i + 1).join("/")))) {
+      throw new Error(`Duplicate or already covered provisional folder: ${kit.relative}`);
+    }
+    directKeys.add(kit.key);
+    paths.push(kit);
+  }
+
+  const checked = new Set<string>();
+  const collectionMap = new Map<string, ScannedCategory>();
+  let modelsFound = 0;
+  for (const kit of paths) {
+    let folderPath = root;
+    for (const segment of kit.segments) {
+      folderPath = path.join(folderPath, segment);
+      if (!checked.has(folderPath)) {
+        const stat = await fs.lstat(folderPath);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          throw new Error(`Indexed kit path is not a regular directory: ${folderPath}`);
+        }
+        checked.add(folderPath);
+      }
+    }
+    onProgress?.({
+      phase: "Scanning indexed kits",
+      currentFolder: kit.relative,
+      collectionsScanned: collectionMap.size,
+      totalCollections: paths.length,
+      modelsFound,
+    });
+    const files = await collectFilesInFolder(folderPath, root, true, !kit.direct);
+    if (files.length === 0) throw new Error(`Indexed kit is empty: ${folderPath}`);
+    const images = files.filter(file => file.isImage);
+    const parentPath = path.dirname(folderPath);
+    const parentRelative = kit.segments.slice(0, -1).join("/");
+    let category = collectionMap.get(parentRelative);
+    if (!category) {
+      category = {
+        localId: `indexed-category::${parentRelative}`,
+        name: path.basename(parentPath),
+        folderPath: parentPath,
+        models: [],
+      };
+      collectionMap.set(parentRelative, category);
+    }
+    category.models.push({
+      localId: `indexed::${kit.relative}${kit.direct ? "::provisional-direct" : ""}`,
+      name: `${kit.direct ? "[Unreviewed] " : ""}${kit.segments[kit.segments.length - 1]}`,
+      folderPath,
+      relativePath: kit.relative,
+      rootPath: root,
+      files,
+      images,
+      thumbnailPath: images[0]?.relativePath ?? null,
+    });
+    modelsFound++;
+  }
+  onProgress?.({
+    phase: "Saving to database",
+    currentFolder: "",
+    collectionsScanned: collectionMap.size,
+    totalCollections: collectionMap.size,
+    modelsFound,
+  });
+  return Array.from(collectionMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -209,12 +358,13 @@ async function findModelFolders(
  */
 export async function scanLocalLibrary(
   libraryRoot: string,
-  scanDepth: 2 | 3 = 2,
+  scanDepth: 0 | 2 | 3 = 2,
   onProgress?: ScanProgressCallback
 ): Promise<ScannedCategory[]> {
   if (!fsSync.existsSync(libraryRoot)) {
     throw new Error(`Library path does not exist: ${libraryRoot}`);
   }
+  if (scanDepth === 0) return scanIndexedLibrary(libraryRoot, onProgress);
 
   onProgress?.({
     phase: "Discovering collections",
@@ -396,10 +546,16 @@ export async function scanMultipleLibraries(
   const allCategories: ScannedCategory[] = [];
   for (const { path: rootPath, scanDepth } of rootPaths) {
     if (!fsSync.existsSync(rootPath)) {
+      if (rootPaths.some(root => root.scanDepth === 0)) {
+        throw new Error(`Library path is unavailable: ${rootPath}`);
+      }
       console.warn(`[localScanner] Skipping missing path: ${rootPath}`);
       continue;
     }
-    const depth: 2 | 3 = scanDepth === 3 ? 3 : 2;
+    if (scanDepth !== 0 && scanDepth !== 2 && scanDepth !== 3) {
+      throw new Error(`Unsupported scan mode: ${scanDepth}`);
+    }
+    const depth = scanDepth;
     const cats = await scanLocalLibrary(rootPath, depth, onProgress);
     // Prefix localId with a hash of rootPath to avoid collisions across different roots
     const prefix = rootPath.replace(/[^a-zA-Z0-9]/g, "_").slice(-20);

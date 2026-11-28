@@ -69,6 +69,10 @@
   --sidebar-ring: oklch(0.75 0.18 65);
 }
 
+:root[data-color-scheme="ocean"] { --primary: #55b8f0; --ring: #55b8f0; --sidebar-primary: #55b8f0; --sidebar-ring: #55b8f0; }
+:root[data-color-scheme="jade"] { --primary: #56c9a0; --ring: #56c9a0; --sidebar-primary: #56c9a0; --sidebar-ring: #56c9a0; }
+:root[data-color-scheme="violet"] { --primary: #b39af5; --ring: #b39af5; --sidebar-primary: #b39af5; --sidebar-ring: #b39af5; }
+
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground font-sans antialiased; }

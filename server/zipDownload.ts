@@ -1,12 +1,15 @@
 import type { Request, Response } from "express";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const archiver = require("archiver") as (format: string, opts?: object) => import("archiver").Archiver;
-import path from "path";
-import fs from "fs";
-import { getDb, getSetting } from "./db";
+const { ZipArchive } = require("archiver") as {
+  ZipArchive: new (options: { zlib: { level: number } }) => import("archiver").Archiver;
+};
+import { getDb } from "./db";
+import { requireModelFolder } from "./modelFolder";
 import { models } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { authenticateRequest } from "./_core/auth";
+import fs from "node:fs/promises";
+import path from "node:path";
 
 /**
  * GET /api/download/zip/:modelId
@@ -40,24 +43,13 @@ export async function zipDownloadHandler(req: Request, res: Response) {
       return;
     }
 
-    const libraryPath = await getSetting("library_path");
-    if (!libraryPath) {
-      res.status(503).json({ error: "Library path not configured" });
-      return;
-    }
-
-    // model.driveId is the relative path from library root: "CollectionName/ModelName"
-    const modelFolderPath = path.join(libraryPath, model.driveId ?? "");
-    if (!fs.existsSync(modelFolderPath)) {
-      res.status(404).json({ error: "Model folder not found on disk" });
-      return;
-    }
+    const modelFolderPath = requireModelFolder(model.rootPath, model.path);
 
     const safeName = model.name.replace(/[^a-zA-Z0-9_\- ]/g, "_").trim();
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="${safeName}.zip"`);
 
-    const archive = archiver("zip", { zlib: { level: 5 } });
+    const archive = new ZipArchive({ zlib: { level: 5 } });
     archive.on("error", (err: Error) => {
       console.error("[ZIP] Archive error:", err);
       if (!res.headersSent) res.status(500).json({ error: "Archive failed" });
@@ -65,12 +57,14 @@ export async function zipDownloadHandler(req: Request, res: Response) {
 
     archive.pipe(res);
 
-    // Add all files in the model folder (non-recursive — just the top level)
-    const entries = fs.readdirSync(modelFolderPath, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isFile()) continue;
-      const filePath = path.join(modelFolderPath, entry.name);
-      archive.file(filePath, { name: entry.name });
+    if (model.driveId?.endsWith("::provisional-direct")) {
+      const entries = await fs.readdir(modelFolderPath, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) throw new Error(`Linked file in provisional folder: ${entry.name}`);
+        if (entry.isFile()) archive.file(path.join(modelFolderPath, entry.name), { name: entry.name });
+      }
+    } else {
+      archive.directory(modelFolderPath, false);
     }
 
     await archive.finalize();

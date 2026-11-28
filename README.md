@@ -109,6 +109,23 @@ If the auto-generated thumbnail isn't the angle you want, you can replace it at 
 
 ---
 
+## Nested folder view
+
+**Folder view** on the Library page lets you drill down using folder cards and breadcrumbs. The normal collection view is unchanged. Searches, filters, and favorites still show matches across the library.
+
+To add your own hierarchy without moving or rescanning any files, turn on **Folder view** and choose **Import hierarchy**. Import a UTF-8 JSON file (up to 1 MB) with stable model `driveId` values from `models.list` as keys:
+
+```json
+{
+  "version": 1,
+  "paths": {
+    "example-model-drive-id": ["Vehicles", "Tanks", "Medium Tanks"]
+  }
+}
+```
+
+Each array contains folder names from outermost to innermost, not the kit name. Models not listed in the file appear under their existing collection. The import and view preference are saved in the current browser, not in the database. **Reset hierarchy** removes the import without changing kits, tags, favorites, or cover images.
+
 ## Using Google Drive
 
 Install [Google Drive for Desktop](https://www.google.com/drive/download/) — it mounts your Drive as a local drive letter (e.g. `G:\`). Then add that drive path in Settings just like any local folder. No API keys needed.

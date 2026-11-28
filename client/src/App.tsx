@@ -1,9 +1,10 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { AppearanceProvider } from "./contexts/AppearanceContext";
 import Home from "./pages/Home";
 import ModelDetail from "./pages/ModelDetail";
 import Settings from "./pages/Settings";
@@ -13,7 +14,7 @@ import Changelog from "./pages/Changelog";
 import Login from "./pages/Login";
 import NavBar from "./components/NavBar";
 import { useAuth } from "./_core/hooks/useAuth";
-import { Loader2, BrainCircuit, X, FolderOpen, RefreshCw } from "lucide-react";
+import { Loader2, BrainCircuit, X, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "./lib/trpc";
 
@@ -39,12 +40,13 @@ function AuthGate({ component: Component }: { component: React.ComponentType }) 
 }
 
 function Router() {
+  const [location] = useLocation();
   const { user, loading } = useAuth();
   const isLoggedIn = !loading && !!user;
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {isLoggedIn && <NavBar />}
+      {isLoggedIn && location !== "/" && <NavBar />}
       <main className="flex-1">
         <Switch>
           <Route path="/">
@@ -78,7 +80,6 @@ function Router() {
  */
 function AIStartupCheck() {
   const [dismissed, setDismissed] = useState(false);
-  const [launching, setLaunching] = useState(false);
   const [checking, setChecking] = useState(false);
   const utils = trpc.useUtils();
 
@@ -108,17 +109,6 @@ function AIStartupCheck() {
     if (!status.textModelName && !status.modelAvailable) missingModels.push(status.modelName || "llava");
   }
   const modelName = missingModels.length > 0 ? missingModels.join(" & ") : (status?.modelName || "llava");
-
-  const handleRunSetup = async () => {
-    setLaunching(true);
-    try {
-      await fetch("/api/run-ai-setup", { method: "POST" });
-    } catch {
-      // ignore — the window will open regardless
-    } finally {
-      setLaunching(false);
-    }
-  };
 
   const handleCheckAgain = async () => {
     setChecking(true);
@@ -154,22 +144,13 @@ function AIStartupCheck() {
           ) : (
             <>
               <p className="text-zinc-400 text-sm leading-snug">
-                The AI model hasn't been downloaded yet. Click below to run the
-                setup (~4.7 GB download). AI features are disabled until complete.
+                The configured AI model is unavailable. Check your local AI
+                service and model settings in{" "}
+                <a href="/settings" className="text-amber-400 underline hover:text-amber-300">
+                  Settings
+                </a>.
               </p>
               <div className="flex gap-2 mt-3 flex-wrap">
-                <button
-                  onClick={handleRunSetup}
-                  disabled={launching}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500 hover:bg-amber-400 text-black transition-colors disabled:opacity-60"
-                >
-                  {launching ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <FolderOpen className="w-3 h-3" />
-                  )}
-                  Run Download-AI-Model.bat
-                </button>
                 <button
                   onClick={handleCheckAgain}
                   disabled={checking}
@@ -205,11 +186,13 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="dark">
+        <AppearanceProvider>
         <TooltipProvider>
           <Toaster />
           <Router />
           <AIStartupCheck />
         </TooltipProvider>
+        </AppearanceProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

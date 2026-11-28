@@ -44,6 +44,9 @@ export default function ModelDetail() {
     setFileTypeFilter(null);
     setExpandedZips(new Set());
     setViewerFileIdx(0);
+    setActiveImg(0);
+    setShow3D(false);
+    setRetakeThumbnail(false);
   }, [modelId]);
 
   // Track scroll position to show/hide sticky title bar
@@ -75,8 +78,9 @@ export default function ModelDetail() {
   // Inline rename state: { fileId, fileType, value }
   const [renamingFile, setRenamingFile] = useState<{ fileId: string; fileType: "image" | "model"; value: string } | null>(null);
   const [deletingFile, setDeletingFile] = useState<{ fileId: string; fileType: "image" | "model"; name: string } | null>(null);
-  // 3D viewer file selector index (when multiple STL/3MF files exist and no images)
+  // 3D viewer file selector index
   const [viewerFileIdx, setViewerFileIdx] = useState(0);
+  const [show3D, setShow3D] = useState(false);
   // Thumbnail generation state
   const [thumbGenProgress, setThumbGenProgress] = useState<number | null>(null);
   // Retake thumbnail mode: show 3D viewer even when images exist so user can re-orient and capture
@@ -340,7 +344,7 @@ export default function ModelDetail() {
   // 3MF files are prioritized over STL files
   const viewableFiles: any[] = ((model.modelFiles as any[] | null) || [])
     .filter((f: any) =>
-      (f.name?.toLowerCase().endsWith(".stl") || f.name?.toLowerCase().endsWith(".3mf")) && f.webContentLink
+      (f.name?.toLowerCase().endsWith(".stl") || f.name?.toLowerCase().endsWith(".3mf")) && f.webContentLink && !f.mimeType?.startsWith("image/")
     )
     .sort((a: any, b: any) => {
       const a3mf = a.name?.toLowerCase().endsWith(".3mf") ? 0 : 1;
@@ -387,8 +391,8 @@ export default function ModelDetail() {
   const modelTags: any[] = (model as any).tags || [];
   const category = categories.find((c) => c.id === model.categoryId);
 
-  // Keep the ref in sync so the stable wheel handler always has the current count
-  imagesLengthRef.current = images.length;
+  const showing3D = viewableFiles.length > 0 && (show3D || retakeThumbnail || images.length === 0);
+  imagesLengthRef.current = showing3D ? 0 : images.length;
 
   const prevImg = () => setActiveImg((i) => (i - 1 + images.length) % images.length);
   const nextImg = () => setActiveImg((i) => (i + 1) % images.length);
@@ -497,33 +501,45 @@ export default function ModelDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         {/* Left: Image carousel */}
         <div className="lg:col-span-3 space-y-3">
+          {images.length > 0 && viewableFiles.length > 0 && (
+            <div role="group" aria-label="Preview mode" className="flex gap-2">
+              <button
+                type="button"
+                aria-pressed={!showing3D}
+                onClick={() => { setShow3D(false); setRetakeThumbnail(false); }}
+                className={cn("px-3 py-1.5 rounded-lg border text-sm", !showing3D ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+              >
+                Images
+              </button>
+              <button
+                type="button"
+                aria-pressed={showing3D}
+                onClick={() => { setShow3D(true); setRetakeThumbnail(false); }}
+                className={cn("px-3 py-1.5 rounded-lg border text-sm", showing3D ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+              >
+                3D model
+              </button>
+            </div>
+          )}
           {/* Main image */}
           <div
             ref={carouselRef}
             className="relative aspect-[4/3] rounded-xl overflow-hidden bg-muted cursor-pointer group"
-            onClick={() => !retakeThumbnail && images.length > 0 && setLightbox(true)}
+            onClick={() => !showing3D && images.length > 0 && setLightbox(true)}
           >
-            {retakeThumbnail && viewableFiles.length > 0 ? (
+            {showing3D ? (
               <STLViewer
                 ref={viewerRef}
                 url={viewableFiles[viewerFileIdx]?.webContentLink}
                 fileType={viewableFiles[viewerFileIdx]?.name?.toLowerCase().endsWith(".3mf") ? "3mf" : "stl"}
                 className="w-full h-full"
-                bgColor="#0d0d0d"
+                showControls
               />
             ) : images.length > 0 ? (
               <img
                 src={localImageUrl(images[activeImg]) || ""}
                 alt={images[activeImg]?.name}
                 className="w-full h-full object-contain bg-muted"
-              />
-            ) : viewableFiles.length > 0 ? (
-              <STLViewer
-                ref={viewerRef}
-                url={viewableFiles[viewerFileIdx]?.webContentLink}
-                fileType={viewableFiles[viewerFileIdx]?.name?.toLowerCase().endsWith(".3mf") ? "3mf" : "stl"}
-                className="w-full h-full"
-                bgColor="#0d0d0d"
               />
             ) : (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -532,7 +548,7 @@ export default function ModelDetail() {
               </div>
             )}
             {/* Hero image badge — hidden in retake mode */}
-            {!retakeThumbnail && images.length > 0 && activeImg === 0 && heroImageUrl && (
+            {!showing3D && images.length > 0 && activeImg === 0 && heroImageUrl && (
               <div className="absolute top-3 left-3 flex items-center gap-2">
                 <div className="flex items-center gap-1 bg-amber-500/90 text-black text-xs font-semibold px-2 py-0.5 rounded-full">
                   <Star className="w-3 h-3 fill-black" /> Hero
@@ -549,7 +565,7 @@ export default function ModelDetail() {
               </div>
             )}
             {/* Retake Thumbnail button — owner only, shown when images exist AND viewable 3D files exist */}
-            {!retakeThumbnail && isOwner && images.length > 0 && viewableFiles.length > 0 && (
+            {!showing3D && isOwner && images.length > 0 && viewableFiles.length > 0 && (
               <div className="absolute bottom-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
                 <button
                   onClick={(e) => { e.stopPropagation(); setRetakeThumbnail(true); }}
@@ -572,7 +588,7 @@ export default function ModelDetail() {
             )}
 
             {/* Nav arrows — hidden in retake mode */}
-            {!retakeThumbnail && images.length > 1 && (
+            {!showing3D && images.length > 1 && (
               <>
                 <button onClick={(e) => { e.stopPropagation(); prevImg(); }} className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/80">
                   <ChevronLeft className="w-4 h-4" />
@@ -588,7 +604,7 @@ export default function ModelDetail() {
               </>
             )}
 
-            {!retakeThumbnail && images.length > 0 && (
+            {!showing3D && images.length > 0 && (
               <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
                 <span className="text-xs bg-black/60 text-white px-2 py-1 rounded-full backdrop-blur-sm">{activeImg + 1} / {images.length}</span>
               </div>
@@ -665,7 +681,7 @@ export default function ModelDetail() {
           )}
 
           {/* 3D file selector — shown when there are multiple viewable files and no images, or in retake mode */}
-          {(images.length === 0 || retakeThumbnail) && viewableFiles.length > 1 && (
+          {showing3D && viewableFiles.length > 1 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
               {viewableFiles.map((f, i) => {
                 const ext = f.name?.split(".").pop()?.toUpperCase() || "";
@@ -712,7 +728,7 @@ export default function ModelDetail() {
                   return (
                     <div key={img.fileId || img.thumbnailLink} className="relative shrink-0 group/thumb">
                       <button
-                        onClick={() => setActiveImg(i)}
+                        onClick={() => { setActiveImg(i); setShow3D(false); setRetakeThumbnail(false); }}
                         className={cn(
                           "w-16 h-16 rounded-lg overflow-hidden border-2 transition-all block",
                           i === activeImg ? "border-primary" : isHero ? "border-amber-500" : "border-transparent opacity-60 hover:opacity-100"
@@ -1155,6 +1171,22 @@ export default function ModelDetail() {
               <p className="text-sm text-muted-foreground italic">No source set. Click the edit icon to add one.</p>
             )}
           </div>
+
+          {model.recognition && (
+            <div className="rounded-xl bg-card border border-border/50 p-4 space-y-2">
+              <h3 className="text-sm font-medium">AI best-match suggestion</h3>
+              <p className="text-sm text-muted-foreground">Unconfirmed; original kit name is unchanged.</p>
+              {!model.recognition.candidate && !model.recognition.faction && !model.recognition.family && (
+                <p className="text-sm text-muted-foreground">No identification was available for this item.</p>
+              )}
+              {model.recognition.candidate && <p className="text-sm">Candidate: {model.recognition.candidate}</p>}
+              {model.recognition.faction && <p className="text-sm">Faction: {model.recognition.faction}</p>}
+              {model.recognition.family && <p className="text-sm">Family: {model.recognition.family}</p>}
+              {model.recognition.relationship && <p className="text-sm">Relationship: {model.recognition.relationship}</p>}
+              {model.recognition.evidence && <p className="text-sm text-muted-foreground">{model.recognition.evidence}</p>}
+              {model.recognition.aliases.length > 0 && <p className="text-sm text-muted-foreground">Identical copies: {model.recognition.aliases.join("; ")}</p>}
+            </div>
+          )}
 
           {/* Notes */}
           <div className="rounded-xl bg-card border border-border/50 p-4 space-y-3">

@@ -12,6 +12,10 @@ import path from "path";
 import fs from "fs";
 import { getEnabledLibraryPaths } from "./db";
 
+export function localFileUrl(relativePath: string): string {
+  return `/local-files/${relativePath.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 export async function localFileHandler(req: Request, res: Response) {
   try {
     const libraryRoots = await getEnabledLibraryPaths();
@@ -22,8 +26,8 @@ export async function localFileHandler(req: Request, res: Response) {
 
     // Extract the relative path from the URL (strip /local-files/ prefix)
     // req.params[0] captures everything after /local-files/
-    const rawParam = (req.params as any)[0] ?? req.path.replace(/^\/local-files\//, "");
-    const decodedPath = decodeURIComponent(rawParam).replace(/\\/g, "/");
+    const rawParam = req.params[0];
+    const decodedPath = (rawParam ?? decodeURIComponent(req.path.replace(/^\/local-files\//, ""))).replace(/\\/g, "/");
 
     // Try each library root until we find the file
     for (const { path: libraryPath } of libraryRoots) {

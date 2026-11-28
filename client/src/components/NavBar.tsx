@@ -1,8 +1,8 @@
 import { Link, useLocation } from "wouter";
-import { Settings, RefreshCw, Clock } from "lucide-react";
+import { Settings, RefreshCw, Clock, Box, Menu } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 function timeAgo(date: Date | string | null | undefined): string {
@@ -17,7 +17,17 @@ function timeAgo(date: Date | string | null | undefined): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-export default function NavBar() {
+export default function NavBar({ children, subtitle }: { children?: ReactNode; subtitle?: string }) {
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () => document.documentElement.style.setProperty("--app-header-height", `${header.getBoundingClientRect().height}px`);
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const [location] = useLocation();
   const [scanning, setScanning] = useState(false);
   const utils = trpc.useUtils();
@@ -61,69 +71,38 @@ export default function NavBar() {
     },
   });
 
+  const links = [
+    ["/", "Library"], ["/resources", "Resources"], ["/about", "About"], ["/changelog", "Changelog"],
+  ];
+  const navigation = <nav aria-label="Main navigation" className={cn("flex gap-1", children ? "flex-col" : "items-center")}>
+    {links.map(([href, label]) => <Link key={href} href={href}
+      className={cn("rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+        location === href ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground")}>
+      {label}
+    </Link>)}
+  </nav>;
+
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/50 bg-background/95 backdrop-blur-md">
-      <div className="container flex h-14 items-center gap-6">
+    <header ref={headerRef} className="sticky top-0 z-50 w-full border-b border-border/50 bg-background/95 backdrop-blur-md">
+      <div className={cn("container flex flex-wrap items-center gap-3 py-2", children && "max-w-none")}>
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2 shrink-0">
-          <img src="/m3dl-icon.png" alt="My3DLibrary" className="h-8 w-8 object-contain" />
-          <span className="font-semibold text-sm tracking-wide text-foreground">
-            My3DLibrary
-          </span>
+          <Box className="h-7 w-7 text-primary" />
+          <div><span className="font-semibold text-sm tracking-wide text-foreground">My3DLibrary</span>
+            {subtitle && <p className="text-[10px] text-muted-foreground">{subtitle}</p>}
+          </div>
         </Link>
 
         {/* Nav links */}
-        <nav className="flex items-center gap-1 ml-2">
-          <Link
-            href="/"
-            className={cn(
-              "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-              location === "/"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-            )}
-          >
-            Library
-          </Link>
-          <Link
-            href="/resources"
-            className={cn(
-              "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-              location === "/resources"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-            )}
-          >
-            Resources
-          </Link>
-          <Link
-            href="/about"
-            className={cn(
-              "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-              location === "/about"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-            )}
-          >
-            About
-          </Link>
-          <Link
-            href="/changelog"
-            className={cn(
-              "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-              location === "/changelog"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-            )}
-          >
-            Changelog
-          </Link>
-        </nav>
-
-        <div className="flex-1" />
+        {children ? <details className="relative">
+          <summary aria-label="Open navigation menu" title="Navigation menu" className="flex cursor-pointer list-none items-center gap-1 rounded-lg p-2 text-xs text-muted-foreground hover:bg-secondary"><Menu className="size-4" /><span className="hidden 2xl:inline">Menu</span></summary>
+          <div className="absolute left-0 top-full mt-2 w-40 rounded-xl border border-border bg-popover p-2 shadow-xl">{navigation}</div>
+        </details> : navigation}
+        {children && <div className="order-last flex basis-full flex-wrap items-center gap-2 xl:order-none xl:basis-auto xl:flex-1">{children}</div>}
+        {!children && <div className="flex-1" />}
 
         {/* Last synced indicator */}
-        {scanStatus?.lastScan?.completedAt && !scanning && (
+        {!children && scanStatus?.lastScan?.completedAt && !scanning && (
           <div
             className="hidden md:flex items-center gap-1 text-xs text-muted-foreground/60"
             title={`Last synced: ${new Date(scanStatus.lastScan.completedAt).toLocaleString()}`}
@@ -134,7 +113,7 @@ export default function NavBar() {
         )}
 
         {/* Actions */}
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1">
           {/* Scan button */}
           <button
             onClick={() => startScan.mutate()}
@@ -153,6 +132,7 @@ export default function NavBar() {
           {/* Settings link */}
           <Link
             href="/settings"
+            aria-label="Settings"
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
               location === "/settings"

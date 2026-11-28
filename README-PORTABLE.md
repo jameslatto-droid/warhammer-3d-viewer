@@ -16,6 +16,69 @@ That's it. No Docker, no installation, no admin rights needed.
 
 ---
 
+## Indexed nested libraries
+
+The **Indexed** scan mode uses reviewed kit boundaries from
+`Admin/My3DLibrary Kit Folders.json` inside the selected library root. The JSON
+must have version `1` and a `kitFolders` array of relative folder paths. A
+fully reviewed index uses `verifiedComplete: true`. For an intentionally
+provisional import, set `verifiedComplete: false`, `allowProvisional: true`,
+and list unreviewed directories in `provisionalDirectFolders`. Each provisional
+entry includes only its direct files and is labelled `[Unreviewed]`; its ZIP
+download also excludes subfolders. A draft without explicit provisional
+authorization is rejected. Reviewed kit paths must not overlap, and no path
+may escape the root, contain links, or point into `Admin`.
+
+Each listed folder becomes one kit, with its nested files kept together. In
+**Folder view**, the directory hierarchy above each kit is shown automatically.
+Files outside the index are not imported, so update and review the index when
+adding kits. Indexed scans do not automatically delete existing database
+records or start AI tagging/thumbnail selection.
+Single-kit refresh and in-app deletion are disabled for indexed kits; rescan
+the library after reviewing the index when kits change.
+
+For the Warhammer import, recognition suggestions are searchable and shown on
+the kit page as unconfirmed AI output; original kit names are retained.
+Unchanged kits whose complete contents matched the inventory's SHA-256 hashes
+are collapsed in browsing, without deleting their files or database records.
+The retained kit lists the other folder names. If a later scan detects changes
+to a duplicate group's file or image list, the whole group is shown again.
+
+**Faction view** presents a virtual hierarchy by game, faction, named
+chapter/clan where explicit, and unit type where identifiable. It does not
+change files or database categories. Ambiguous chapters, clans and unit types
+remain in an unassigned branch. **Folder view** retains the original directory
+hierarchy and any imported custom hierarchy. **Collections** combines matching
+roles across factions: numbered names such as `01_HQ` share one **HQ** group,
+with **Troops**, **Elites**, and other roles alongside it. Open a role, choose a
+faction-labelled collection, then browse its models. Breadcrumbs return to the
+role or all roles; the searchable sidebar follows the same grouping. Original
+collection IDs, folders, and model records remain unchanged. Administrators can
+still open **Reorder collections** to manage the original collection order.
+
+The browsing workbench adds a searchable collection rail, recently-added and
+favourites shortcuts, a random discovery action, and a quick-look panel that
+does not leave the current browse position. Pin a model or drag its card into
+the **Print tray** to add it to a named project. Projects are saved in this
+browser's local storage and track a chosen STL/3MF file, quantity, note, and
+planning/ready/printed status; they do not edit the library or its database.
+The library has one integrated navigation/toolbar, wrapping collection paths,
+and a sticky **right-hand print sidebar**. On smaller screens, the Print tray
+button opens a right-side panel. **Recently added** in the exploration rail
+opens the latest 20 kits as a gallery instead of an autoplay hero.
+
+For this Windows portable installation, `Start.vbs` launches silently. Create
+current-user desktop and Start menu shortcuts with:
+
+```powershell
+.\scripts\install-shortcuts.ps1 -PortableRoot 'D:\Path\To\My3DLibrary-Portable'
+```
+
+Run this from the source checkout. Shortcuts use the portable application's
+icon and launcher; moving the portable folder requires recreating them.
+
+---
+
 ## Folder Structure
 
 ```
@@ -36,9 +99,26 @@ My3DLibrary-Portable/
 
 My3DLibrary includes a built-in interactive 3D viewer for **STL** and **3MF** files — no external software needed.
 
-- **Rotate** — click and drag
+- When a kit has both an image and a viewable file, use **3D** on its library
+  card or **3D model** on its detail page. Use **Image** or **Images** to switch
+  back; neither option modifies your files.
+- **Orbit / Pan** — choose a tool and drag; right-drag also pans.
 - **Zoom** — scroll wheel or pinch on touchscreen
-- **Multiple files** — if a model has more than one STL or 3MF file, a file selector strip appears below the viewer so you can switch between them. Each file shows an **STL** (amber) or **3MF** (blue) badge.
+- **View / Fit / Reset** — front, back, right, top or three-quarter camera
+  views, fit the model, or restore its original orientation and view.
+- **Rotate X / Y / Z** — turn the model 90 degrees without editing the file.
+- **Set base** — click the surface you want facing downward; the model rests
+  on the ground. Click Set base again to cancel.
+- **Ground / Grid** — optional reference floor and grid (not a printer bed
+  and not a millimetre scale). Orientation is temporary viewer state.
+- **Rendering** — Shaded, Wireframe, or Studio with soft ground shadows and
+  screen-space ambient occlusion for extra depth. Full detail and quick look
+  have these controls; small library previews use lightweight shaded rendering.
+- **Settings → Appearance** — choose a library colour scheme, model/background
+  colours and default rendering/ground/grid. Preferences are browser-local.
+- **Multiple files** — a file selector appears below the viewer so you can
+  switch between individual STL or 3MF files; they are not assembled together.
+- Image files disguised as STL or 3MF are excluded from 3D selection.
 
 ### Generate Thumbnail
 
